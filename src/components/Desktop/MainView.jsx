@@ -1,0 +1,316 @@
+import React, { useState, useEffect } from 'react'
+import { useTaskContext } from '../../context/TaskContext'
+import { getProjectPath } from '../../utils/projectUtils'
+import { localToday } from '../../utils/dateUtils'
+import Icon from './Icons'
+import Menu from './Menu'
+import TaskRow from './TaskRow'
+import QuickAdd from './QuickAdd'
+import PlansView from './PlansView'
+import CalendarView from './CalendarView'
+import SettingsView from './SettingsView'
+import {
+  VIEW_META, isInbox, isOpen, byCreated, byCreatedDesc, newTaskDefaults,
+} from './viewLogic'
+
+// ---- Группы задач для списочных разделов ----
+
+function splitDone(list) {
+  return [list.filter(isOpen).sort(byCreated), list.filter(t => !isOpen(t)).sort(byCreated)]
+}
+
+function getGroups(view, tasks, activeTasks) {
+  const today = localToday()
+  const done = (list) => ({ key: 'done', title: `Выполнено (${list.length})`, tasks: list, collapsible: true })
+
+  switch (view.type) {
+    case 'inbox': {
+      const [open, closed] = splitDone(activeTasks.filter(isInbox))
+      return [{ key: 'open', tasks: open }, done(closed)]
+    }
+    case 'today': {
+      const dated = activeTasks.filter(t => t.type !== 'note' && t.dueDate)
+      const overdue = dated.filter(t => t.dueDate < today && isOpen(t)).sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+      const [open, closed] = splitDone(dated.filter(t => t.dueDate === today))
+      return [
+        { key: 'overdue', title: 'Просрочено', tone: 'danger', tasks: overdue },
+        { key: 'open', tasks: open },
+        done(closed),
+      ]
+    }
+    case 'noproject': {
+      const [open, closed] = splitDone(activeTasks.filter(t => !t.projectId))
+      return [{ key: 'open', tasks: open }, done(closed)]
+    }
+    case 'someday': {
+      const [open, closed] = splitDone(activeTasks.filter(t => t.someday))
+      return [{ key: 'open', tasks: open }, done(closed)]
+    }
+    case 'project': {
+      const mine = activeTasks.filter(t => t.projectId === view.projectId)
+      const [open, closed] = splitDone(mine.filter(t => t.type !== 'note'))
+      const notes = mine.filter(t => t.type === 'note').sort(byCreated)
+      return [
+        { key: 'open', tasks: open },
+        { key: 'notes', title: 'Заметки', tasks: notes },
+        done(closed),
+      ]
+    }
+    case 'archive':
+      return [{ key: 'all', tasks: tasks.filter(t => t.archived && !t.deleted).sort(byCreatedDesc) }]
+    case 'trash':
+      return [{
+        key: 'all',
+        tasks: tasks.filter(t => t.deleted)
+          .sort((a, b) => (b.deletedAt || '').localeCompare(a.deletedAt || '')),
+      }]
+    default:
+      return []
+  }
+}
+
+const EMPTY_TEXT = {
+  archive: 'Архив пуст',
+  trash: 'Корзина пуста',
+}
+
+function TaskGroups({ groups, view }) {
+  const [openDone, setOpenDone] = useState(false)
+  const { restoreTask, deleteTaskForever, updateTask } = useTaskContext()
+  const showProject = !['project'].includes(view.type)
+
+  const rowActions = (task) => {
+    if (view.type === 'trash') {
+      return (
+        <>
+          <button className="d-icon-btn" title="Восстановить" onClick={() => restoreTask(task.id)}>
+            <Icon name="restore" size={16} />
+          </button>
+          <button
+            className="d-icon-btn d-icon-btn--danger"
+            title="Удалить навсегда"
+            onClick={() => window.confirm(`Удалить «${task.title || 'Без названия'}» навсегда?`) && deleteTaskForever(task.id)}
+          >
+            <Icon name="x" size={16} />
+          </button>
+        </>
+      )
+    }
+    if (view.type === 'archive') {
+      return (
+        <button className="d-icon-btn" title="Вернуть из архива" onClick={() => updateTask(task.id, { archived: false })}>
+          <Icon name="restore" size={16} />
+        </button>
+      )
+    }
+    return null
+  }
+
+  return groups.filter(g => g.tasks.length > 0).map(g => {
+    const hidden = g.collapsible && !openDone
+    return (
+      <section key={g.key} className="d-group">
+        {g.title && (
+          g.collapsible ? (
+            <button className="d-group__title d-group__title--btn" onClick={() => setOpenDone(v => !v)}>
+              <Icon name={openDone ? 'down' : 'right'} size={14} /> {g.title}
+            </button>
+          ) : (
+            <div className={`d-group__title ${g.tone ? `d-group__title--${g.tone}` : ''}`}>{g.title}</div>
+          )
+        )}
+        {!hidden && g.tasks.map(t => (
+          <TaskRow key={t.id} task={t} showProject={showProject} actions={rowActions(t)} />
+        ))}
+      </section>
+    )
+  })
+}
+
+function ProjectHeader({ project, onNavigate }) {
+  const { projects, updateProject, deleteProject, addProject, addTask } = useTaskContext()
+  const [title, setTitle] = useState(project.title)
+  useEffect(() => setTitle(project.title), [project.title])
+
+  const parents = getProjectPath(project.id, projects).slice(0, -1)
+  const children = projects.filter(p => p.parentId === project.id)
+
+  const save = () => {
+    const t = title.trim()
+    if (t && t !== project.title) updateProject(project.id, { title: t })
+    else setTitle(project.title)
+  }
+
+  const handleDelete = () => {
+    const name = project.title || 'Новый проект'
+    const msg = children.length > 0 ? `Удалить «${name}» вместе с подпроектами?` : `Удалить «${name}»?`
+    if (window.confirm(msg + '\nЗадачи переедут во «Входящие».')) deleteProject(project.id)
+  }
+
+  return (
+    <>
+      {parents.length > 0 && (
+        <div className="d-crumbs">
+          {parents.map(p => (
+            <button key={p.id} onClick={() => onNavigate({ type: 'project', projectId: p.id })}>
+              {p.title || 'Новый проект'}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="d-header__title-row">
+        <Icon name="folder" size={24} className="d-header__icon" />
+        <input
+          className="d-header__title-input"
+          value={title}
+          placeholder="Новый проект"
+          onChange={e => setTitle(e.target.value)}
+          onBlur={save}
+          onKeyDown={e => {
+            if (e.key === 'Enter') e.currentTarget.blur()
+            if (e.key === 'Escape') { setTitle(project.title); e.stopPropagation() }
+          }}
+        />
+        <Menu items={[
+          { label: 'Новая задача', icon: 'plus', onClick: () => addTask({ projectId: project.id }) },
+          { label: 'Новая заметка', icon: 'note', onClick: () => addTask({ projectId: project.id, type: 'note' }) },
+          { label: 'Подпроект', icon: 'folder', onClick: () => addProject({ parentId: project.id }) },
+          'divider',
+          { label: 'Удалить проект', icon: 'trash', danger: true, onClick: handleDelete },
+        ]} />
+      </div>
+      {children.length > 0 && (
+        <div className="d-subprojects">
+          {children.map(c => (
+            <button key={c.id} className="d-subproject" onClick={() => onNavigate({ type: 'project', projectId: c.id })}>
+              <Icon name="folder" size={16} /> {c.title || 'Новый проект'}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  )
+}
+
+function SearchBox() {
+  const { searchQuery, setSearchQuery } = useTaskContext()
+  const [open, setOpen] = useState(!!searchQuery)
+
+  if (!open) {
+    return (
+      <button className="d-icon-btn" title="Поиск" onClick={() => setOpen(true)}>
+        <Icon name="search" />
+      </button>
+    )
+  }
+  return (
+    <div className="d-search">
+      <Icon name="search" size={16} />
+      <input
+        autoFocus
+        value={searchQuery}
+        placeholder="Поиск задач и заметок"
+        onChange={e => setSearchQuery(e.target.value)}
+        onBlur={() => !searchQuery && setOpen(false)}
+        onKeyDown={e => {
+          if (e.key === 'Escape') { e.stopPropagation(); setSearchQuery(''); setOpen(false) }
+        }}
+      />
+      <button className="d-icon-btn d-icon-btn--sm" onClick={() => { setSearchQuery(''); setOpen(false) }} title="Закрыть поиск">
+        <Icon name="x" size={14} />
+      </button>
+    </div>
+  )
+}
+
+export default function MainView({ view, onNavigate, quickAddRef }) {
+  const { tasks, activeTasks, projects, filteredTasks, searchQuery, archiveCompleted, emptyTrash } = useTaskContext()
+  const searching = searchQuery.trim() !== ''
+  const meta = VIEW_META[view.type] || VIEW_META.inbox
+  const project = view.type === 'project' ? projects.find(p => p.id === view.projectId) : null
+
+  const isList = ['inbox', 'today', 'noproject', 'someday', 'project', 'archive', 'trash'].includes(view.type)
+  const canAdd = !searching && !['archive', 'trash', 'settings'].includes(view.type)
+
+  const groups = isList ? getGroups(view, tasks, activeTasks) : []
+  const listEmpty = groups.every(g => g.tasks.length === 0)
+
+  const headerActions = () => {
+    if (view.type === 'archive') {
+      return (
+        <button className="d-btn" onClick={archiveCompleted} title="Перенести все выполненные задачи в архив">
+          <Icon name="box" size={16} /> Архивировать выполненные
+        </button>
+      )
+    }
+    if (view.type === 'trash' && !listEmpty) {
+      return (
+        <button
+          className="d-btn d-btn--danger"
+          onClick={() => window.confirm('Удалить все задачи из корзины навсегда?') && emptyTrash()}
+        >
+          <Icon name="trash" size={16} /> Очистить корзину
+        </button>
+      )
+    }
+    return null
+  }
+
+  let body
+  if (searching) {
+    body = filteredTasks.length === 0
+      ? <div className="d-empty"><p className="d-empty__title">Ничего не найдено</p></div>
+      : (
+        <section className="d-group">
+          <div className="d-group__title">Найдено: {filteredTasks.length}</div>
+          {filteredTasks.map(t => <TaskRow key={t.id} task={t} showProject />)}
+        </section>
+      )
+  } else if (view.type === 'plans') {
+    body = <PlansView />
+  } else if (view.type === 'calendar') {
+    body = <CalendarView />
+  } else if (view.type === 'settings') {
+    body = <SettingsView />
+  } else if (listEmpty) {
+    body = (
+      <div className="d-empty">
+        <p className="d-empty__title">{EMPTY_TEXT[view.type] || 'Тут пока ничего нет'}</p>
+        {canAdd && <p className="d-empty__hint">Нажмите ПРОБЕЛ или «Новая задача», чтобы добавить</p>}
+        {view.type === 'trash' && <p className="d-empty__hint">Удалённые задачи попадают сюда, их можно восстановить</p>}
+      </div>
+    )
+  } else {
+    body = <TaskGroups key={JSON.stringify(view)} groups={groups} view={view} />
+  }
+
+  return (
+    <div className={`d-view d-view--${view.type}`}>
+      <header className="d-header">
+        {project ? (
+          <ProjectHeader project={project} onNavigate={onNavigate} />
+        ) : (
+          <div className="d-header__title-row">
+            <Icon name={meta.icon} size={24} className="d-header__icon" />
+            <h1 className="d-header__title">{meta.label}</h1>
+            {headerActions()}
+          </div>
+        )}
+        {view.type !== 'settings' && (
+          <div className="d-header__tools"><SearchBox /></div>
+        )}
+      </header>
+
+      <div className={`d-body ${view.type === 'calendar' && !searching ? 'd-body--fill' : ''}`}>{body}</div>
+
+      {canAdd && (
+        <QuickAdd
+          ref={quickAddRef}
+          defaults={newTaskDefaults(view)}
+          hint={view.type === 'today' || view.type === 'plans' || view.type === 'calendar'
+            ? 'Новая задача на сегодня' : undefined}
+        />
+      )}
+    </div>
+  )
+}

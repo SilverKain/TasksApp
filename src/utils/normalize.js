@@ -64,6 +64,8 @@ export function normalizeTask(t) {
     status: STATUSES.includes(t.status) ? t.status : 'todo',
     type: t.type === 'note' ? 'note' : 'task',
     archived: !!t.archived,
+    someday: !!t.someday,
+    deleted: !!t.deleted,
     createdAt: toIso(t.createdAt),
   }
 }

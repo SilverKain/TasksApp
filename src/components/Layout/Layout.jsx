@@ -1,10 +1,24 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import './Layout.css'
 import SidebarLeft from '../SidebarLeft/SidebarLeft'
 import CenterPanel from '../CenterPanel/CenterPanel'
 import SidebarRight from '../SidebarRight/SidebarRight'
 import UserBadge from '../Auth/UserBadge'
 import { useTaskContext } from '../../context/TaskContext'
+import DesktopApp from '../Desktop/DesktopApp'
+
+const MOBILE_QUERY = '(max-width: 768px)'
+
+function useIsMobile() {
+  const [isMobile, setIsMobile] = useState(() => window.matchMedia(MOBILE_QUERY).matches)
+  useEffect(() => {
+    const mq = window.matchMedia(MOBILE_QUERY)
+    const onChange = () => setIsMobile(mq.matches)
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
+  return isMobile
+}
 
 const TABS = [
   { id: 'projects', label: 'Проекты', icon: '📁' },
@@ -16,22 +30,14 @@ const TABS = [
 
 function Layout() {
   const { mobileTab, setMobileTab } = useTaskContext()
+  const isMobile = useIsMobile()
+
+  // Рендерим только одну версию: иначе обе открывали бы
+  // карточку новой задачи и спорили за фокус
+  if (!isMobile) return <DesktopApp />
 
   return (
     <>
-      {/* Desktop layout */}
-      <div className="layout">
-        <div className="layout__sidebar-left">
-          <SidebarLeft />
-        </div>
-        <div className="layout__center">
-          <CenterPanel />
-        </div>
-        <div className="layout__sidebar-right">
-          <SidebarRight />
-        </div>
-      </div>
-
       {/* Mobile layout */}
       <div className="mobile-tabs">
         <div className="mobile-content">

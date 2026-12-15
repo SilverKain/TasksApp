@@ -133,7 +133,9 @@ export function TaskProvider({ children }) {
 
   // ---- Tasks CRUD ----
 
-  const addTask = useCallback((taskData) => {
+  // open: false — создать задачу, не открывая её карточку
+  // (быстрое добавление нескольких задач подряд)
+  const addTask = useCallback((taskData, { open = true } = {}) => {
     const task = {
       id: crypto.randomUUID(),
       title: '',
@@ -149,8 +151,10 @@ export function TaskProvider({ children }) {
     }
     // Оптимистичное обновление
     setTasks(prev => [...prev, task])
-    setSelectedTaskId(task.id)
-    setNewTaskId(task.id)
+    if (open) {
+      setSelectedTaskId(task.id)
+      setNewTaskId(task.id)
+    }
     if (uid) upsertTask(uid, task.id, task)
     return task
   }, [uid, setSelectedTaskId])
@@ -174,7 +178,7 @@ export function TaskProvider({ children }) {
 
   const archiveCompleted = useCallback(() => {
     const ids = tasksRef.current
-      .filter(t => t.type !== 'note' && t.status === 'done' && !t.archived)
+      .filter(t => t.type !== 'note' && t.status === 'done' && !t.archived && !t.deleted)
       .map(t => t.id)
     if (ids.length === 0) return
     const idSet = new Set(ids)
@@ -183,13 +187,28 @@ export function TaskProvider({ children }) {
     if (idSet.has(selectedTaskId)) setSelectedTaskIdRaw(null)
   }, [uid, selectedTaskId])
 
+  // «Удалить» — переместить в корзину, оттуда можно восстановить
   const deleteTask = useCallback((id) => {
+    updateTask(id, { deleted: true, deletedAt: new Date().toISOString() })
+    setSelectedTaskIdRaw(prev => (prev === id ? null : prev))
+  }, [updateTask])
+
+  const restoreTask = useCallback((id) => {
+    updateTask(id, { deleted: false, deletedAt: null })
+  }, [updateTask])
+
+  // Удаление навсегда (из корзины)
+  const deleteTaskForever = useCallback((id) => {
     // Иначе отложенная запись создаст задачу заново
     delete pendingRef.current[id]
     setTasks(prev => prev.filter(t => t.id !== id))
     setSelectedTaskIdRaw(prev => (prev === id ? null : prev))
     if (uid) deleteTaskDoc(uid, id)
   }, [uid])
+
+  const emptyTrash = useCallback(() => {
+    tasksRef.current.filter(t => t.deleted).forEach(t => deleteTaskForever(t.id))
+  }, [deleteTaskForever])
 
   const toggleTaskDone = useCallback((id) => {
     const task = tasksRef.current.find(t => t.id === id)
@@ -249,7 +268,8 @@ export function TaskProvider({ children }) {
 
   const selectedTask = tasks.find(t => t.id === selectedTaskId) || null
 
-  const activeTasks = tasks.filter(t => !t.archived)
+  // Активные — не в архиве и не в корзине
+  const activeTasks = tasks.filter(t => !t.archived && !t.deleted)
 
   const query = searchQuery.trim().toLowerCase()
   // Поиск по всем активным задачам и заметкам
@@ -263,15 +283,15 @@ export function TaskProvider({ children }) {
 
   const todayStr = localToday()
 
-  const todayTasks = tasks.filter(
-    t => !t.archived && t.type !== 'note' && t.dueDate === todayStr && t.status !== 'done'
+  const todayTasks = activeTasks.filter(
+    t => t.type !== 'note' && t.dueDate === todayStr && t.status !== 'done'
   )
 
-  const overdueTasks = tasks.filter(
-    t => !t.archived && t.type !== 'note' && t.dueDate && t.dueDate < todayStr && t.status !== 'done'
+  const overdueTasks = activeTasks.filter(
+    t => t.type !== 'note' && t.dueDate && t.dueDate < todayStr && t.status !== 'done'
   )
 
-  const inboxTasks = tasks.filter(t => !t.archived && !t.projectId)
+  const inboxTasks = activeTasks.filter(t => !t.projectId)
 
   return (
     <TaskContext.Provider
@@ -301,6 +321,9 @@ export function TaskProvider({ children }) {
         updateTask,
         flushPending,
         deleteTask,
+        restoreTask,
+        deleteTaskForever,
+        emptyTrash,
         archiveCompleted,
         toggleTaskDone,
         addProject,
