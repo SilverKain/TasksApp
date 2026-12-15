@@ -25,7 +25,7 @@ const AutoText = React.forwardRef(function AutoText({ value, className = '', ...
   return <textarea ref={el} rows={1} value={value} className={`d-autotext ${className}`} {...props} />
 })
 
-export default function TaskPanel({ task }) {
+export default function TaskPanel({ task, mobile = false }) {
   const {
     projects, updateTask, deleteTask, restoreTask, deleteTaskForever,
     setSelectedTaskId, newTaskId, setNewTaskId,
@@ -41,6 +41,7 @@ export default function TaskPanel({ task }) {
   useEffect(() => {
     if (newTaskId === task.id) {
       titleRef.current?.focus()
+      titleRef.current?.select()
       setNewTaskId(null)
     }
   }, [newTaskId, task.id, setNewTaskId])
@@ -61,6 +62,11 @@ export default function TaskPanel({ task }) {
   return (
     <aside className="d-panel">
       <div className="d-panel__top">
+        {mobile && (
+          <button className="d-icon-btn" title="Назад" onClick={() => setSelectedTaskId(null)}>
+            <Icon name="left" />
+          </button>
+        )}
         {!isNote ? <CheckBox task={task} size="lg" /> : <Icon name="note" size={20} className="d-muted" />}
         <span className="d-panel__crumb">
           {isNote ? 'Заметка' : 'Задача'}
@@ -77,9 +83,11 @@ export default function TaskPanel({ task }) {
             <Icon name="trash" />
           </button>
         )}
-        <button className="d-icon-btn" title="Закрыть (Esc)" onClick={() => setSelectedTaskId(null)}>
-          <Icon name="x" />
-        </button>
+        {!mobile && (
+          <button className="d-icon-btn" title="Закрыть (Esc)" onClick={() => setSelectedTaskId(null)}>
+            <Icon name="x" />
+          </button>
+        )}
       </div>
 
       {task.deleted && (

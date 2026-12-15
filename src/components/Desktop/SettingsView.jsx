@@ -132,7 +132,7 @@ export default function SettingsView() {
         </div>
       </section>
 
-      <section className="d-card">
+      <section className="d-card d-card--keys">
         <h2 className="d-card__title">Горячие клавиши</h2>
         <div className="d-keys">
           <span><kbd>Пробел</kbd> / <kbd>Ctrl</kbd>+<kbd>N</kbd></span><span>Новая задача</span>

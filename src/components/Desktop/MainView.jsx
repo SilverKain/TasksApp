@@ -9,6 +9,8 @@ import QuickAdd from './QuickAdd'
 import PlansView from './PlansView'
 import CalendarView from './CalendarView'
 import SettingsView from './SettingsView'
+import MobilePlans from '../Mobile/MobilePlans'
+import MobileCalendar from '../Mobile/MobileCalendar'
 import {
   VIEW_META, isInbox, isOpen, byCreated, byCreatedDesc, newTaskDefaults,
 } from './viewLogic'
@@ -223,7 +225,7 @@ function SearchBox() {
   )
 }
 
-export default function MainView({ view, onNavigate, quickAddRef }) {
+export default function MainView({ view, onNavigate, quickAddRef, mobile = false, planDay, onPlanDayChange }) {
   const { tasks, activeTasks, projects, filteredTasks, searchQuery, archiveCompleted, emptyTrash } = useTaskContext()
   const searching = searchQuery.trim() !== ''
   const meta = VIEW_META[view.type] || VIEW_META.inbox
@@ -267,16 +269,16 @@ export default function MainView({ view, onNavigate, quickAddRef }) {
         </section>
       )
   } else if (view.type === 'plans') {
-    body = <PlansView />
+    body = mobile ? <MobilePlans day={planDay} onDayChange={onPlanDayChange} /> : <PlansView />
   } else if (view.type === 'calendar') {
-    body = <CalendarView />
+    body = mobile ? <MobileCalendar /> : <CalendarView />
   } else if (view.type === 'settings') {
     body = <SettingsView />
   } else if (listEmpty) {
     body = (
       <div className="d-empty">
         <p className="d-empty__title">{EMPTY_TEXT[view.type] || 'Тут пока ничего нет'}</p>
-        {canAdd && <p className="d-empty__hint">Нажмите ПРОБЕЛ или «Новая задача», чтобы добавить</p>}
+        {canAdd && <p className="d-empty__hint">{mobile ? 'Нажмите «+», чтобы добавить задачу' : 'Нажмите ПРОБЕЛ или «Новая задача», чтобы добавить'}</p>}
         {view.type === 'trash' && <p className="d-empty__hint">Удалённые задачи попадают сюда, их можно восстановить</p>}
       </div>
     )
@@ -297,13 +299,20 @@ export default function MainView({ view, onNavigate, quickAddRef }) {
           </div>
         )}
         {view.type !== 'settings' && (
-          <div className="d-header__tools"><SearchBox /></div>
+          <div className="d-header__tools">
+            {mobile && view.type === 'today' && (
+              <button className="d-icon-btn" title="Календарь" onClick={() => onNavigate({ type: 'calendar' })}>
+                <Icon name="calendar" />
+              </button>
+            )}
+            <SearchBox />
+          </div>
         )}
       </header>
 
-      <div className={`d-body ${view.type === 'calendar' && !searching ? 'd-body--fill' : ''}`}>{body}</div>
+      <div className={`d-body ${view.type === 'calendar' && !searching && !mobile ? 'd-body--fill' : ''}`}>{body}</div>
 
-      {canAdd && (
+      {canAdd && !mobile && (
         <QuickAdd
           ref={quickAddRef}
           defaults={newTaskDefaults(view)}

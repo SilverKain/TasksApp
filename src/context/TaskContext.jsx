@@ -29,7 +29,6 @@ export function TaskProvider({ children }) {
   const [newTaskId, setNewTaskId] = useState(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [filterProjectId, setFilterProjectId] = useState(null)
-  const [mobileTab, setMobileTab] = useState('today')
 
   // Взаимное исключение: выбор задачи сбрасывает проект и наоборот
   const setSelectedTaskId = useCallback((id) => {
@@ -307,8 +306,6 @@ export function TaskProvider({ children }) {
         setSelectedProjectId,
         newTaskId,
         setNewTaskId,
-        mobileTab,
-        setMobileTab,
         syncLoading,
         todayTasks,
         overdueTasks,
