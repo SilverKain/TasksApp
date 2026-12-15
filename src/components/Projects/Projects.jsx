@@ -182,7 +182,10 @@ function ProjectNode({ project, allProjects, tasks, depth = 0 }) {
 
 function Projects() {
   const { projects, activeTasks, addProject } = useTaskContext()
-  const rootProjects = projects.filter(p => !p.parentId)
+  // Корневые — без родителя или с удалённым родителем,
+  // иначе такой подпроект пропадёт из дерева
+  const projectIds = new Set(projects.map(p => p.id))
+  const rootProjects = projects.filter(p => !p.parentId || !projectIds.has(p.parentId))
   // Архивные не показываем
   const displayTasks = activeTasks
 

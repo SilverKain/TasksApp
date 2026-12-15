@@ -16,7 +16,7 @@ const projectDoc = (uid, id) => doc(db, 'users', uid, 'projects', id)
 /** Подписка на задачи пользователя в реальном времени */
 export function subscribeUserTasks(uid, callback, onError) {
   return onSnapshot(tasksCol(uid), (snap) => {
-    callback(snap.docs.map(d => d.data()))
+    callback(snap.docs.map(d => ({ ...d.data(), id: d.id })))
   }, (err) => {
     console.error('subscribeUserTasks error:', err)
     onError && onError(err)
@@ -26,7 +26,7 @@ export function subscribeUserTasks(uid, callback, onError) {
 /** Подписка на проекты пользователя в реальном времени */
 export function subscribeUserProjects(uid, callback, onError) {
   return onSnapshot(projsCol(uid), (snap) => {
-    callback(snap.docs.map(d => d.data()))
+    callback(snap.docs.map(d => ({ ...d.data(), id: d.id })))
   }, (err) => {
     console.error('subscribeUserProjects error:', err)
     onError && onError(err)

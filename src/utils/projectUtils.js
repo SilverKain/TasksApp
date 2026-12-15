@@ -6,8 +6,11 @@ export function getProjectPath(projectId, allProjects) {
   if (!projectId) return []
   const map = new Map(allProjects.map(p => [p.id, p]))
   const path = []
+  const seen = new Set()
   let current = map.get(projectId)
-  while (current) {
+  // seen — защита от цикла (A → B → A), иначе бесконечный цикл
+  while (current && !seen.has(current.id)) {
+    seen.add(current.id)
     path.unshift(current)
     current = current.parentId ? map.get(current.parentId) : null
   }

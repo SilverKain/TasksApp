@@ -9,6 +9,7 @@ import {
   deleteProjectDoc,
 } from '../firebase/firestoreService'
 import { localToday } from '../utils/dateUtils'
+import { normalizeTask, normalizeProject } from '../utils/normalize'
 
 const TaskContext = createContext(null)
 
@@ -110,7 +111,7 @@ export function TaskProvider({ children }) {
       // Поверх данных сервера накладываем ещё не отправленный
       // текст, иначе он «откатится» во время набора
       const pending = pendingRef.current
-      setTasks(remoteTasks.map(t =>
+      setTasks(remoteTasks.map(normalizeTask).map(t =>
         pending[t.id] ? { ...t, ...pending[t.id] } : t
       ))
       tasksReady = true
@@ -118,7 +119,7 @@ export function TaskProvider({ children }) {
     }, handleError)
 
     const unsubProjects = subscribeUserProjects(uid, (remoteProjects) => {
-      setProjects(remoteProjects)
+      setProjects(remoteProjects.map(normalizeProject))
       projectsReady = true
       checkReady()
     }, handleError)

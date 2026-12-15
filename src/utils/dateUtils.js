@@ -1,6 +1,6 @@
 /** Форматирует локальную дату «DD.MM.YYYY» из ISO-строки «YYYY-MM-DD» */
 export function formatDate(isoString) {
-  if (!isoString) return ''
+  if (typeof isoString !== 'string' || !isoString) return ''
   // Добавляем T00:00:00 чтобы Date не делал UTC-конвертацию
   const [y, m, d] = isoString.slice(0, 10).split('-')
   return `${d}.${m}.${y}`
@@ -26,17 +26,17 @@ export function dateToLocalString(date) {
 }
 
 export function isToday(isoString) {
-  if (!isoString) return false
+  if (typeof isoString !== 'string' || !isoString) return false
   return isoString.slice(0, 10) === localToday()
 }
 
 export function isOverdue(isoString) {
-  if (!isoString) return false
+  if (typeof isoString !== 'string' || !isoString) return false
   return isoString.slice(0, 10) < localToday()
 }
 
 export function toDateInputValue(isoString) {
-  if (!isoString) return ''
+  if (typeof isoString !== 'string' || !isoString) return ''
   return isoString.slice(0, 10)
 }
 

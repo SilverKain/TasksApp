@@ -1,0 +1,78 @@
+/**
+ * Приведение данных из Firestore к ожидаемому формату.
+ * Старые записи, импорт из JSON или частичные записи
+ * могут содержать поля другого типа — интерфейс не должен
+ * от этого падать.
+ */
+import { dateToLocalString } from './dateUtils'
+
+const STATUSES = ['todo', 'in-progress', 'done']
+
+// Timestamp Firestore, Date, число или строка → Date | null
+function toDate(v) {
+  if (!v) return null
+  if (typeof v.toDate === 'function') return v.toDate()
+  if (v instanceof Date) return v
+  if (typeof v === 'number') return new Date(v)
+  if (typeof v === 'object' && typeof v.seconds === 'number') {
+    return new Date(v.seconds * 1000)
+  }
+  return null
+}
+
+function toText(v) {
+  if (typeof v === 'string') return v
+  if (v == null) return ''
+  return String(v)
+}
+
+// Дата задачи → 'YYYY-MM-DD' | null
+function toDueDate(v) {
+  if (typeof v === 'string') {
+    return /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null
+  }
+  const d = toDate(v)
+  return d && !isNaN(d) ? dateToLocalString(d) : null
+}
+
+// Дата создания → ISO-строка | ''
+function toIso(v) {
+  if (typeof v === 'string') return v
+  const d = toDate(v)
+  return d && !isNaN(d) ? d.toISOString() : ''
+}
+
+function toLinks(v) {
+  const list = Array.isArray(v) ? v : (v ? [v] : [])
+  return list
+    .map(l => (l && typeof l === 'object' ? l.url || l.href || '' : toText(l)))
+    .filter(Boolean)
+}
+
+const toId = v => (v == null || v === '' ? null : String(v))
+
+export function normalizeTask(t) {
+  return {
+    ...t,
+    id: String(t.id),
+    title: toText(t.title),
+    description: toText(t.description),
+    notes: toText(t.notes),
+    links: toLinks(t.links),
+    projectId: toId(t.projectId),
+    dueDate: toDueDate(t.dueDate),
+    status: STATUSES.includes(t.status) ? t.status : 'todo',
+    type: t.type === 'note' ? 'note' : 'task',
+    archived: !!t.archived,
+    createdAt: toIso(t.createdAt),
+  }
+}
+
+export function normalizeProject(p) {
+  return {
+    ...p,
+    id: String(p.id),
+    title: toText(p.title),
+    parentId: toId(p.parentId) === String(p.id) ? null : toId(p.parentId),
+  }
+}

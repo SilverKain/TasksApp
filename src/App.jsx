@@ -5,6 +5,7 @@ import { AuthProvider } from './context/AuthContext'
 import { useAuth } from './context/AuthContext'
 import MainPage from './pages/MainPage'
 import LoginPage from './components/Auth/LoginPage'
+import ErrorBoundary from './components/ErrorBoundary/ErrorBoundary'
 
 function AppContent() {
   const { currentUser, authLoading } = useAuth()
@@ -22,9 +23,15 @@ function AppContent() {
   }
 
   return (
-    <TaskProvider>
-      <MainPage />
-    </TaskProvider>
+    <ErrorBoundary
+      title="Что-то пошло не так"
+      buttonLabel="Перезагрузить"
+      onReset={() => window.location.reload()}
+    >
+      <TaskProvider>
+        <MainPage />
+      </TaskProvider>
+    </ErrorBoundary>
   )
 }
 
