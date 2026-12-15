@@ -4,6 +4,8 @@ import TodayTasks from '../TodayTasks/TodayTasks'
 import ThemeToggle from '../ThemeToggle/ThemeToggle'
 import Stats from '../Stats/Stats'
 import UserBadge from '../Auth/UserBadge'
+import SearchBar from '../SearchBar/SearchBar'
+import SearchResults from '../SearchBar/SearchResults'
 import { useTaskContext } from '../../context/TaskContext'
 import { useAuth } from '../../context/AuthContext'
 import { importFromData } from '../../firebase/firestoreService'
@@ -15,7 +17,8 @@ function SidebarLeft({ activeTab }) {
   const [splitPct, setSplitPct] = useState(50)
   const importInputRef = useRef(null)
   const sidebarRef = useRef(null)
-  const { tasks, projects, archiveCompleted } = useTaskContext()
+  const { tasks, projects, archiveCompleted, searchQuery } = useTaskContext()
+  const isSearching = searchQuery.trim() !== ''
   const { currentUser } = useAuth()
 
   const showProjects = !activeTab || activeTab === 'projects'
@@ -80,7 +83,10 @@ function SidebarLeft({ activeTab }) {
       const rect = sidebar.getBoundingClientRect()
       const topbarEl = sidebar.querySelector('.sidebar-left__topbar')
       const badgeEl = sidebar.querySelector('.user-badge--sidebar')
-      const topbarH = topbarEl ? topbarEl.offsetHeight : 50
+      const searchEl = sidebar.querySelector('.search-bar')
+      // Высота всего, что над разделяемыми секциями
+      const topbarH = (topbarEl ? topbarEl.offsetHeight : 50) +
+        (searchEl ? searchEl.offsetHeight : 0)
       const badgeH = badgeEl ? badgeEl.offsetHeight : 48
       const contentH = rect.height - topbarH - badgeH - 1
       const relY = ev.clientY - rect.top - topbarH
@@ -134,10 +140,14 @@ function SidebarLeft({ activeTab }) {
         onChange={handleFileInput}
       />
 
+      {view !== 'stats' && <SearchBar />}
+
       {view === 'stats' ? (
         <div className="sidebar-left__section sidebar-left__section--full">
           <Stats onExport={handleExport} onImport={handleImportClick} onArchive={archiveCompleted} />
         </div>
+      ) : isSearching ? (
+        <SearchResults />
       ) : (
         <>
           {showProjects && (

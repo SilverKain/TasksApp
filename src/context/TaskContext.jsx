@@ -196,15 +196,14 @@ export function TaskProvider({ children }) {
   const activeTasks = tasks.filter(t => !t.archived)
 
   const query = searchQuery.trim().toLowerCase()
-  const filteredTasks = activeTasks.filter(t => {
-    const matchSearch = query
-      ? (t.title || '').toLowerCase().includes(query) ||
+  // Поиск по всем активным задачам и заметкам
+  const filteredTasks = query
+    ? activeTasks.filter(t =>
+        (t.title || '').toLowerCase().includes(query) ||
         (t.description || '').toLowerCase().includes(query) ||
         (t.notes || '').toLowerCase().includes(query)
-      : true
-    const matchProject = filterProjectId ? t.projectId === filterProjectId : true
-    return matchSearch && matchProject
-  })
+      )
+    : activeTasks
 
   const todayStr = localToday()
 

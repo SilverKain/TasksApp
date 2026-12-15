@@ -181,10 +181,10 @@ function ProjectNode({ project, allProjects, tasks, depth = 0 }) {
 }
 
 function Projects() {
-  const { projects, activeTasks, filteredTasks, searchQuery, addProject } = useTaskContext()
+  const { projects, activeTasks, addProject } = useTaskContext()
   const rootProjects = projects.filter(p => !p.parentId)
-  // Архивные не показываем; при поиске — только найденные
-  const displayTasks = searchQuery ? filteredTasks : activeTasks
+  // Архивные не показываем
+  const displayTasks = activeTasks
 
   return (
     <div className="projects">
