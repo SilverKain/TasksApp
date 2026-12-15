@@ -12,6 +12,10 @@ import { localToday } from '../utils/dateUtils'
 
 const TaskContext = createContext(null)
 
+// Поля, которые сохраняются с задержкой (пока человек печатает)
+const TEXT_FIELDS = ['title', 'description', 'notes']
+const TEXT_SAVE_DELAY = 700 // мс
+
 export function TaskProvider({ children }) {
   const { currentUser } = useAuth()
   const uid = currentUser?.uid
@@ -43,6 +47,38 @@ export function TaskProvider({ children }) {
   tasksRef.current = tasks
   projectsRef.current = projects
 
+  // ---- Отложенная запись текста ----
+  // Текстовые поля пишем в Firestore не на каждую букву,
+  // а через паузу после последнего ввода
+  const pendingRef = useRef({}) // { [taskId]: { поле: значение } }
+  const timerRef = useRef(null)
+
+  const flushPending = useCallback(() => {
+    clearTimeout(timerRef.current)
+    timerRef.current = null
+    const pending = pendingRef.current
+    pendingRef.current = {}
+    if (!uid) return
+    Object.entries(pending).forEach(([id, changes]) => {
+      upsertTask(uid, id, changes)
+    })
+  }, [uid])
+
+  // Сохраняем несохранённое, когда вкладку сворачивают
+  // или закрывают (на телефоне — уход из приложения)
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') flushPending()
+    }
+    document.addEventListener('visibilitychange', onHide)
+    window.addEventListener('pagehide', flushPending)
+    return () => {
+      document.removeEventListener('visibilitychange', onHide)
+      window.removeEventListener('pagehide', flushPending)
+      flushPending()
+    }
+  }, [flushPending])
+
   // Подписываемся на Firestore в реальном времени
   useEffect(() => {
     if (!uid) return
@@ -71,7 +107,12 @@ export function TaskProvider({ children }) {
     }
 
     const unsubTasks = subscribeUserTasks(uid, (remoteTasks) => {
-      setTasks(remoteTasks)
+      // Поверх данных сервера накладываем ещё не отправленный
+      // текст, иначе он «откатится» во время набора
+      const pending = pendingRef.current
+      setTasks(remoteTasks.map(t =>
+        pending[t.id] ? { ...t, ...pending[t.id] } : t
+      ))
       tasksReady = true
       checkReady()
     }, handleError)
@@ -115,8 +156,20 @@ export function TaskProvider({ children }) {
 
   const updateTask = useCallback((id, changes) => {
     setTasks(prev => prev.map(t => (t.id === id ? { ...t, ...changes } : t)))
-    if (uid) upsertTask(uid, id, changes)
-  }, [uid])
+    if (!uid) return
+
+    const pending = pendingRef.current
+    pending[id] = { ...pending[id], ...changes }
+
+    const onlyText = Object.keys(changes).every(k => TEXT_FIELDS.includes(k))
+    if (onlyText) {
+      clearTimeout(timerRef.current)
+      timerRef.current = setTimeout(flushPending, TEXT_SAVE_DELAY)
+    } else {
+      // Статус, дата, проект и т.п. — сразу (вместе с набранным текстом)
+      flushPending()
+    }
+  }, [uid, flushPending])
 
   const archiveCompleted = useCallback(() => {
     const ids = tasksRef.current
@@ -130,6 +183,8 @@ export function TaskProvider({ children }) {
   }, [uid, selectedTaskId])
 
   const deleteTask = useCallback((id) => {
+    // Иначе отложенная запись создаст задачу заново
+    delete pendingRef.current[id]
     setTasks(prev => prev.filter(t => t.id !== id))
     setSelectedTaskIdRaw(prev => (prev === id ? null : prev))
     if (uid) deleteTaskDoc(uid, id)
@@ -243,6 +298,7 @@ export function TaskProvider({ children }) {
         setFilterProjectId,
         addTask,
         updateTask,
+        flushPending,
         deleteTask,
         archiveCompleted,
         toggleTaskDone,

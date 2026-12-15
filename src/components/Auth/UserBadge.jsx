@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { useAuth } from '../../context/AuthContext'
 import { logout } from '../../firebase/authService'
+import { useTaskContext } from '../../context/TaskContext'
 import './UserBadge.css'
 
 /**
@@ -8,6 +9,7 @@ import './UserBadge.css'
  */
 export default function UserBadge({ variant = 'sidebar' }) {
   const { currentUser } = useAuth()
+  const { flushPending } = useTaskContext()
   const [menuOpen, setMenuOpen] = useState(false)
 
   if (!currentUser) return null
@@ -19,6 +21,8 @@ export default function UserBadge({ variant = 'sidebar' }) {
 
   const handleLogout = async () => {
     setMenuOpen(false)
+    // Отправляем набранный текст, пока ещё есть доступ к базе
+    flushPending()
     await logout()
   }
 
