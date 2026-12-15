@@ -9,7 +9,7 @@ function ProjectView() {
     selectedProjectId,
     setSelectedProjectId,
     projects,
-    tasks,
+    activeTasks: tasks,
     addTask,
     setMobileTab,
   } = useTaskContext()

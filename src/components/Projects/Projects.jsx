@@ -136,7 +136,15 @@ function ProjectNode({ project, allProjects, tasks, depth = 0 }) {
           onAddNote={() => addTask({ projectId: project.id, type: 'note', title: 'Новая заметка' })}
           onAddChild={() => handleAddChild()}
           onRename={() => setEditingTitle(true)}
-          onDelete={() => deleteProject(project.id)}
+          onDelete={() => {
+            const name = project.title || 'Новый проект'
+            const msg = children.length > 0
+              ? `Удалить «${name}» вместе с подпроектами?`
+              : `Удалить «${name}»?`
+            if (window.confirm(msg + '\nЗадачи переедут во «Входящие».')) {
+              deleteProject(project.id)
+            }
+          }}
         />
       </div>
 
@@ -173,10 +181,10 @@ function ProjectNode({ project, allProjects, tasks, depth = 0 }) {
 }
 
 function Projects() {
-  const { projects, tasks, filteredTasks, searchQuery, addProject, addTask } = useTaskContext()
+  const { projects, activeTasks, filteredTasks, searchQuery, addProject } = useTaskContext()
   const rootProjects = projects.filter(p => !p.parentId)
-  // Use filtered tasks when searching
-  const displayTasks = searchQuery ? filteredTasks : tasks
+  // Архивные не показываем; при поиске — только найденные
+  const displayTasks = searchQuery ? filteredTasks : activeTasks
 
   return (
     <div className="projects">

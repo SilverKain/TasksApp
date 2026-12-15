@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { useTaskContext } from '../../context/TaskContext'
 import TaskItem from '../TaskItem/TaskItem'
+import { getProjectOptions } from '../../utils/projectUtils'
 import './Inbox.css'
 
 function Inbox() {
@@ -8,6 +9,7 @@ function Inbox() {
   const [newTitle, setNewTitle] = useState('')
   const [assignProject, setAssignProject] = useState('')
   const [assignDate, setAssignDate] = useState('')
+  const projectOptions = getProjectOptions(projects)
 
   const handleAdd = (e) => {
     e.preventDefault()
@@ -45,8 +47,8 @@ function Inbox() {
                 title="Назначить проект"
               >
                 <option value="">Без проекта</option>
-                {projects.map(p => (
-                  <option key={p.id} value={p.id}>{p.title}</option>
+                {projectOptions.map(p => (
+                  <option key={p.id} value={p.id}>{p.label}</option>
                 ))}
               </select>
             </div>
@@ -68,8 +70,8 @@ function Inbox() {
             onChange={e => setAssignProject(e.target.value)}
           >
             <option value="">Без проекта</option>
-            {projects.map(p => (
-              <option key={p.id} value={p.id}>{p.title}</option>
+            {projectOptions.map(p => (
+              <option key={p.id} value={p.id}>{p.label}</option>
             ))}
           </select>
           <input

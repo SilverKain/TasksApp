@@ -7,7 +7,7 @@ import TaskItem from '../TaskItem/TaskItem'
 import './CalendarWidget.css'
 
 function CalendarWidget() {
-  const { tasks, setSelectedTaskId } = useTaskContext()
+  const { activeTasks: tasks } = useTaskContext()
   const [selectedDate, setSelectedDate] = useState(new Date())
 
   const tasksForDate = getTasksForDate(tasks, selectedDate)

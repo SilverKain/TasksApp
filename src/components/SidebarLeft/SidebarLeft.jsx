@@ -6,7 +6,7 @@ import Stats from '../Stats/Stats'
 import UserBadge from '../Auth/UserBadge'
 import { useTaskContext } from '../../context/TaskContext'
 import { useAuth } from '../../context/AuthContext'
-import { exportToJSON, importFromData } from '../../firebase/firestoreService'
+import { importFromData } from '../../firebase/firestoreService'
 import { saveJSONFile, openJSONFile } from '../../utils/folderService'
 import './SidebarLeft.css'
 

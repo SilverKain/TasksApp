@@ -33,77 +33,54 @@ export function subscribeUserProjects(uid, callback, onError) {
   })
 }
 
-/** Создать / обновить задачу */
-export function upsertTask(uid, task) {
-  return setDoc(taskDoc(uid, task.id), task)
+const logError = (what) => (err) =>
+  console.error(`Firestore: ошибка (${what})`, err)
+
+/**
+ * Создать / обновить задачу.
+ * merge: true — пишем только переданные поля,
+ * чтобы правки с телефона и ПК не затирали друг друга.
+ */
+export function upsertTask(uid, id, fields) {
+  return setDoc(taskDoc(uid, id), fields, { merge: true })
+    .catch(logError('запись задачи'))
 }
 
 /** Удалить задачу */
 export function deleteTaskDoc(uid, taskId) {
   return deleteDoc(taskDoc(uid, taskId))
+    .catch(logError('удаление задачи'))
 }
 
-/** Создать / обновить проект */
-export function upsertProject(uid, project) {
-  return setDoc(projectDoc(uid, project.id), project)
+/** Создать / обновить проект (только переданные поля) */
+export function upsertProject(uid, id, fields) {
+  return setDoc(projectDoc(uid, id), fields, { merge: true })
+    .catch(logError('запись проекта'))
 }
 
 /** Удалить проект */
 export function deleteProjectDoc(uid, projectId) {
   return deleteDoc(projectDoc(uid, projectId))
+    .catch(logError('удаление проекта'))
 }
 
-/** Записать начальные (seed) данные пачкой (только при первом входе) */
-export async function seedUserData(uid, tasks, projects) {
-  const batch = writeBatch(db)
-  tasks.forEach(t => batch.set(taskDoc(uid, t.id), t))
-  projects.forEach(p => batch.set(projectDoc(uid, p.id), p))
-  await batch.commit()
-}
-
-/** Экспорт всех данных пользователя в JSON-файл */
-export function exportToJSON(tasks, projects) {
-  const data = { tasks, projects, exportedAt: new Date().toISOString() }
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `tasks-app-backup-${new Date().toISOString().slice(0, 10)}.json`
-  a.click()
-  URL.revokeObjectURL(url)
-}
-
-/** Импорт из уже распарсенного объекта { tasks, projects } в Firestore */
+/**
+ * Импорт из уже распарсенного объекта { tasks, projects }.
+ * Существующие записи с теми же id перезаписываются,
+ * остальные остаются как есть.
+ */
 export async function importFromData(uid, data) {
   if (!Array.isArray(data.tasks) || !Array.isArray(data.projects)) {
     throw new Error('Неверный формат: ожидаются поля tasks и projects')
   }
-  const batch = writeBatch(db)
-  data.tasks.forEach(t => batch.set(taskDoc(uid, t.id), t))
-  data.projects.forEach(p => batch.set(projectDoc(uid, p.id), p))
-  await batch.commit()
-}
-
-/** Импорт данных из JSON-файла и запись в Firestore (перезаписывает текущие данные) */
-export async function importFromJSON(uid, file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = async (e) => {
-      try {
-        const data = JSON.parse(e.target.result)
-        if (!Array.isArray(data.tasks) || !Array.isArray(data.projects)) {
-          throw new Error('Неверный формат файла: ожидаются поля tasks и projects')
-        }
-        const batch = writeBatch(db)
-        data.tasks.forEach(t => batch.set(taskDoc(uid, t.id), t))
-        data.projects.forEach(p => batch.set(projectDoc(uid, p.id), p))
-        await batch.commit()
-        resolve(data)
-      } catch (err) {
-        reject(err)
-      }
-    }
-    reader.onerror = () => reject(new Error('Ошибка чтения файла'))
-    reader.readAsText(file)
-  })
+  const ops = [
+    ...data.tasks.map(t => [taskDoc(uid, t.id), t]),
+    ...data.projects.map(p => [projectDoc(uid, p.id), p]),
+  ]
+  // В одном батче Firestore — не больше 500 операций
+  for (let i = 0; i < ops.length; i += 450) {
+    const batch = writeBatch(db)
+    ops.slice(i, i + 450).forEach(([ref, value]) => batch.set(ref, value))
+    await batch.commit()
+  }
 }

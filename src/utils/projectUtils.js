@@ -20,3 +20,16 @@ export function getProjectPath(projectId, allProjects) {
 export function getProjectPathString(projectId, allProjects) {
   return getProjectPath(projectId, allProjects).map(p => p.title).join(' / ')
 }
+
+/**
+ * Список проектов для <select>: полный путь как подпись,
+ * отсортировано по пути, чтобы подпроекты шли под родителем
+ */
+export function getProjectOptions(allProjects) {
+  return allProjects
+    .map(p => ({
+      id: p.id,
+      label: getProjectPathString(p.id, allProjects) || 'Новый проект',
+    }))
+    .sort((a, b) => a.label.localeCompare(b.label))
+}

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react'
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react'
 import { useAuth } from './AuthContext'
 import {
   subscribeUserTasks,
@@ -7,9 +7,7 @@ import {
   deleteTaskDoc,
   upsertProject,
   deleteProjectDoc,
-  seedUserData,
 } from '../firebase/firestoreService'
-import { seedTasks, seedProjects } from '../data/seedData'
 import { localToday } from '../utils/dateUtils'
 
 const TaskContext = createContext(null)
@@ -39,6 +37,12 @@ export function TaskProvider({ children }) {
     if (id) setSelectedTaskIdRaw(null)
   }, [])
 
+  // Актуальные списки для колбэков (без побочных эффектов внутри setState)
+  const tasksRef = useRef(tasks)
+  const projectsRef = useRef(projects)
+  tasksRef.current = tasks
+  projectsRef.current = projects
+
   // Подписываемся на Firestore в реальном времени
   useEffect(() => {
     if (!uid) return
@@ -47,10 +51,12 @@ export function TaskProvider({ children }) {
 
     let tasksReady = false
     let projectsReady = false
-    let seeded = false
 
     const checkReady = () => {
-      if (tasksReady && projectsReady) setSyncLoading(false)
+      if (tasksReady && projectsReady) {
+        clearTimeout(timeout)
+        setSyncLoading(false)
+      }
     }
 
     // Таймаут — если Firestore не ответил за 10 сек, снимаем спиннер
@@ -65,14 +71,6 @@ export function TaskProvider({ children }) {
     }
 
     const unsubTasks = subscribeUserTasks(uid, (remoteTasks) => {
-      if (!seeded && remoteTasks.length === 0) {
-        // Первый вход — записываем seed-данные одним батчем
-        seeded = true
-        seedUserData(uid, seedTasks, seedProjects).catch(console.error)
-        // Не ждём — snapshot придёт сам после записи
-        return
-      }
-      seeded = true
       setTasks(remoteTasks)
       tasksReady = true
       checkReady()
@@ -111,57 +109,38 @@ export function TaskProvider({ children }) {
     setTasks(prev => [...prev, task])
     setSelectedTaskId(task.id)
     setNewTaskId(task.id)
-    // Запись в Firestore
-    if (uid) upsertTask(uid, task)
+    if (uid) upsertTask(uid, task.id, task)
     return task
-  }, [uid])
+  }, [uid, setSelectedTaskId])
 
   const updateTask = useCallback((id, changes) => {
-    setTasks(prev => {
-      const updated = prev.map(t => (t.id === id ? { ...t, ...changes } : t))
-      if (uid) {
-        const task = updated.find(t => t.id === id)
-        if (task) upsertTask(uid, task)
-      }
-      return updated
-    })
+    setTasks(prev => prev.map(t => (t.id === id ? { ...t, ...changes } : t)))
+    if (uid) upsertTask(uid, id, changes)
   }, [uid])
 
   const archiveCompleted = useCallback(() => {
-    setTasks(prev => {
-      const updated = prev.map(t =>
-        (t.type !== 'note' && t.status === 'done' && !t.archived)
-          ? { ...t, archived: true }
-          : t
-      )
-      if (uid) {
-        updated.forEach(t => {
-          const old = prev.find(p => p.id === t.id)
-          if (t.archived && !old?.archived) upsertTask(uid, t)
-        })
-      }
-      return updated
-    })
-  }, [uid])
+    const ids = tasksRef.current
+      .filter(t => t.type !== 'note' && t.status === 'done' && !t.archived)
+      .map(t => t.id)
+    if (ids.length === 0) return
+    const idSet = new Set(ids)
+    setTasks(prev => prev.map(t => (idSet.has(t.id) ? { ...t, archived: true } : t)))
+    if (uid) ids.forEach(id => upsertTask(uid, id, { archived: true }))
+    if (idSet.has(selectedTaskId)) setSelectedTaskIdRaw(null)
+  }, [uid, selectedTaskId])
 
   const deleteTask = useCallback((id) => {
     setTasks(prev => prev.filter(t => t.id !== id))
-    setSelectedTaskId(prev => (prev === id ? null : prev))
+    setSelectedTaskIdRaw(prev => (prev === id ? null : prev))
     if (uid) deleteTaskDoc(uid, id)
   }, [uid])
 
   const toggleTaskDone = useCallback((id) => {
-    setTasks(prev => {
-      const updated = prev.map(t =>
-        t.id === id ? { ...t, status: t.status === 'done' ? 'todo' : 'done' } : t
-      )
-      if (uid) {
-        const task = updated.find(t => t.id === id)
-        if (task) upsertTask(uid, task)
-      }
-      return updated
-    })
-  }, [uid])
+    const task = tasksRef.current.find(t => t.id === id)
+    if (!task) return
+    const status = task.status === 'done' ? 'todo' : 'done'
+    updateTask(id, { status })
+  }, [updateTask])
 
   // ---- Projects CRUD ----
 
@@ -173,56 +152,55 @@ export function TaskProvider({ children }) {
       ...data,
     }
     setProjects(prev => [...prev, project])
-    if (uid) upsertProject(uid, project)
+    if (uid) upsertProject(uid, project.id, project)
     return project
   }, [uid])
 
   const updateProject = useCallback((id, changes) => {
-    setProjects(prev => {
-      const updated = prev.map(p => (p.id === id ? { ...p, ...changes } : p))
-      if (uid) {
-        const project = updated.find(p => p.id === id)
-        if (project) upsertProject(uid, project)
-      }
-      return updated
-    })
+    setProjects(prev => prev.map(p => (p.id === id ? { ...p, ...changes } : p)))
+    if (uid) upsertProject(uid, id, changes)
   }, [uid])
 
   const deleteProject = useCallback((id) => {
     // Собираем все id для удаления (проект + подпроекты)
+    const all = projectsRef.current
     const idsToDelete = new Set()
     const collectIds = (parentId) => {
       idsToDelete.add(parentId)
-      projects.filter(p => p.parentId === parentId).forEach(p => collectIds(p.id))
+      all.filter(p => p.parentId === parentId).forEach(p => collectIds(p.id))
     }
     collectIds(id)
 
+    // Задачи удалённых проектов переезжают во «Входящие»
+    const orphanIds = tasksRef.current
+      .filter(t => idsToDelete.has(t.projectId))
+      .map(t => t.id)
+
     setProjects(prev => prev.filter(p => !idsToDelete.has(p.id)))
-    setTasks(prev =>
-      prev.map(t => {
-        if (idsToDelete.has(t.projectId)) {
-          const updated = { ...t, projectId: null }
-          if (uid) upsertTask(uid, updated)
-          return updated
-        }
-        return t
-      })
-    )
+    setTasks(prev => prev.map(t =>
+      idsToDelete.has(t.projectId) ? { ...t, projectId: null } : t
+    ))
+    setSelectedProjectIdRaw(prev => (idsToDelete.has(prev) ? null : prev))
+    setFilterProjectId(prev => (idsToDelete.has(prev) ? null : prev))
 
     if (uid) {
+      orphanIds.forEach(tid => upsertTask(uid, tid, { projectId: null }))
       idsToDelete.forEach(pid => deleteProjectDoc(uid, pid))
     }
-  }, [uid, projects])
+  }, [uid])
 
   // ---- Computed ----
 
   const selectedTask = tasks.find(t => t.id === selectedTaskId) || null
 
-  const filteredTasks = tasks.filter(t => {
-    if (t.archived) return false
-    const matchSearch = searchQuery
-      ? t.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        t.description.toLowerCase().includes(searchQuery.toLowerCase())
+  const activeTasks = tasks.filter(t => !t.archived)
+
+  const query = searchQuery.trim().toLowerCase()
+  const filteredTasks = activeTasks.filter(t => {
+    const matchSearch = query
+      ? (t.title || '').toLowerCase().includes(query) ||
+        (t.description || '').toLowerCase().includes(query) ||
+        (t.notes || '').toLowerCase().includes(query)
       : true
     const matchProject = filterProjectId ? t.projectId === filterProjectId : true
     return matchSearch && matchProject
@@ -244,6 +222,7 @@ export function TaskProvider({ children }) {
     <TaskContext.Provider
       value={{
         tasks,
+        activeTasks,
         projects,
         filteredTasks,
         selectedTask,

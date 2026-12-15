@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { useTaskContext } from '../../context/TaskContext'
 import { formatDate, toDateInputValue } from '../../utils/dateUtils'
-import { getProjectPath, getProjectPathString } from '../../utils/projectUtils'
+import { getProjectPath, getProjectOptions } from '../../utils/projectUtils'
 import './TaskDetails.css'
 
 const STATUS_OPTIONS = [
@@ -17,23 +17,19 @@ function TaskDetails() {
   const [newLink, setNewLink] = useState('')
   const [isEditing, setIsEditing] = useState(false)
 
-  // Local form state synced with selectedTask
-  const [form, setForm] = useState(null)
+  // Берём задачу прямо из контекста: так карточка сразу видит
+  // изменения из списка и с другого устройства
+  const form = selectedTask
 
   useEffect(() => {
-    if (selectedTask) {
-      setForm({ ...selectedTask })
-      // Новые задачи/заметки сразу открываются в режиме редактирования
-      if (newTaskId && selectedTask.id === newTaskId) {
-        setIsEditing(true)
-        setNewTaskId(null)
-      } else {
-        setIsEditing(false)
-      }
+    // Новые задачи/заметки сразу открываются в режиме редактирования
+    if (selectedTask && newTaskId && selectedTask.id === newTaskId) {
+      setIsEditing(true)
+      setNewTaskId(null)
     } else {
-      setForm(null)
       setIsEditing(false)
     }
+    setNewLink('')
   }, [selectedTask?.id])
 
   if (!selectedTask || !form) {
@@ -62,8 +58,15 @@ function TaskDetails() {
   const isNote = form.type === 'note'
 
   const handleField = (field, value) => {
-    setForm(prev => ({ ...prev, [field]: value }))
     updateTask(selectedTask.id, { [field]: value })
+  }
+
+  const handleDelete = () => {
+    const kind = isNote ? 'заметку' : 'задачу'
+    const name = form.title || 'Без названия'
+    if (window.confirm(`Удалить ${kind} «${name}»?`)) {
+      deleteTask(selectedTask.id)
+    }
   }
 
   const handleAddLink = (e) => {
@@ -82,11 +85,7 @@ function TaskDetails() {
   const projectPath = getProjectPath(form.projectId, projects)
   const projectPathStr = projectPath.map(p => p.title).join(' / ')
 
-  const allProjectsSorted = [...projects].sort((a, b) => {
-    const aLabel = a.parentId ? (projects.find(p => p.id === a.parentId)?.title ?? '') + ' / ' + a.title : a.title
-    const bLabel = b.parentId ? (projects.find(p => p.id === b.parentId)?.title ?? '') + ' / ' + b.title : b.title
-    return aLabel.localeCompare(bLabel)
-  })
+  const projectOptions = getProjectOptions(projects)
 
   return (
     <div className="task-details">
@@ -106,10 +105,7 @@ function TaskDetails() {
           {!isNote && !isEditing && (
             <button
               className={`task-details__done-btn ${form.status === 'done' ? 'task-details__done-btn--done' : ''}`}
-              onClick={() => {
-                toggleTaskDone(selectedTask.id)
-                setForm(prev => ({ ...prev, status: prev.status === 'done' ? 'todo' : 'done' }))
-              }}
+              onClick={() => toggleTaskDone(selectedTask.id)}
               title={form.status === 'done' ? 'Отменить выполнение' : 'Отметить выполненной'}
             >
               {form.status === 'done' ? '✓ Выполнено' : '○ Выполнить'}
@@ -120,7 +116,7 @@ function TaskDetails() {
           {!isNote && isEditing && (
             <select
               className="task-details__status-select"
-              value={form.status}
+              value={form.status || 'todo'}
               onChange={e => handleField('status', e.target.value)}
             >
               {STATUS_OPTIONS.map(opt => (
@@ -146,7 +142,7 @@ function TaskDetails() {
 
           <button
             className="task-details__delete-btn"
-            onClick={() => deleteTask(selectedTask.id)}
+            onClick={handleDelete}
             title="Удалить"
           >
             🗑
@@ -160,7 +156,7 @@ function TaskDetails() {
         {isEditing ? (
           <input
             className="task-details__title-input"
-            value={form.title}
+            value={form.title || ''}
             onChange={e => handleField('title', e.target.value)}
             placeholder={isNote ? 'Название заметки...' : 'Название задачи...'}
           />
@@ -176,7 +172,7 @@ function TaskDetails() {
             <label className="task-details__label">Описание</label>
             <textarea
               className="task-details__textarea"
-              value={form.description}
+              value={form.description || ''}
               onChange={e => handleField('description', e.target.value)}
               placeholder="Добавьте описание..."
               rows={4}
@@ -221,7 +217,7 @@ function TaskDetails() {
             <label className="task-details__label">Заметки</label>
             <textarea
               className="task-details__textarea task-details__textarea--notes"
-              value={form.notes}
+              value={form.notes || ''}
               onChange={e => handleField('notes', e.target.value)}
               placeholder="Заметки..."
               rows={5}
@@ -294,9 +290,9 @@ function TaskDetails() {
                   onChange={e => handleField('projectId', e.target.value || null)}
                 >
                   <option value="">— Без проекта —</option>
-                  {allProjectsSorted.map(p => (
+                  {projectOptions.map(p => (
                     <option key={p.id} value={p.id}>
-                      {p.parentId ? `  ↳ ${p.title}` : p.title}
+                      {p.label}
                     </option>
                   ))}
                 </select>
@@ -319,9 +315,9 @@ function TaskDetails() {
                   onChange={e => handleField('projectId', e.target.value || null)}
                 >
                   <option value="">— Без проекта —</option>
-                  {allProjectsSorted.map(p => (
+                  {projectOptions.map(p => (
                     <option key={p.id} value={p.id}>
-                      {p.parentId ? `  ↳ ${p.title}` : p.title}
+                      {p.label}
                     </option>
                   ))}
                 </select>

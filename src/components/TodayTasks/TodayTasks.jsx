@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { useTaskContext } from '../../context/TaskContext'
 import TaskItem from '../TaskItem/TaskItem'
+import { localToday } from '../../utils/dateUtils'
 import './TodayTasks.css'
 
 function TodayTasks() {
@@ -12,7 +13,9 @@ function TodayTasks() {
     if (newTitle.trim()) {
       addTask({
         title: newTitle.trim(),
-        dueDate: new Date().toISOString().slice(0, 10),
+        // localToday, а не toISOString: иначе с 00:00 до 03:00
+        // по Москве задача получает вчерашнюю дату (UTC)
+        dueDate: localToday(),
       })
       setNewTitle('')
     }
