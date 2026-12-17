@@ -96,6 +96,18 @@ export default function TaskPanel({ task, mobile = false }) {
           {' · '}
           {projectPath || (!task.dueDate && !task.someday ? 'Входящие' : 'Без проекта')}
         </span>
+        {!task.deleted && (
+          <button
+            className="d-icon-btn"
+            title={isNote ? 'Превратить в задачу' : 'Превратить в заметку'}
+            onClick={() => set(isNote
+              ? { type: 'task', status: 'todo' }
+              // У заметки нет даты, статуса, повтора и «когда-нибудь»
+              : { type: 'note', status: 'todo', dueDate: null, someday: false, repeat: null })}
+          >
+            <Icon name={isNote ? 'checkSquare' : 'note'} />
+          </button>
+        )}
         {!task.deleted && !task.archived && (
           <button className="d-icon-btn" title="В архив" onClick={() => { set({ archived: true }); setSelectedTaskId(null) }}>
             <Icon name="box" />
