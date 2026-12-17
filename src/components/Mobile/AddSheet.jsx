@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { useTaskContext } from '../../context/TaskContext'
-import { getProjectOptions } from '../../utils/projectUtils'
+import ProjectPicker from '../Desktop/ProjectPicker'
 import { localToday } from '../../utils/dateUtils'
 import Icon from '../Desktop/Icons'
 import { addDays, dayStr, parseDay, shortDate } from '../Desktop/viewLogic'
@@ -13,7 +13,8 @@ export default function AddSheet({ defaults, onClose }) {
   const { addTask, projects } = useTaskContext()
   const [title, setTitle] = useState('')
   const [dueDate, setDueDate] = useState(defaults.dueDate || null)
-  const [projectId, setProjectId] = useState(defaults.projectId || '')
+  const [projectId, setProjectId] = useState(defaults.projectId || null)
+  const [someday, setSomeday] = useState(!!defaults.someday)
   const [added, setAdded] = useState(0)
 
   const today = localToday()
@@ -27,8 +28,8 @@ export default function AddSheet({ defaults, onClose }) {
       ...defaults,
       title: t,
       dueDate,
-      projectId: projectId || null,
-      ...(dueDate ? { someday: false } : {}),
+      projectId,
+      someday: dueDate ? false : someday,
     }, { open: false })
     setTitle('')
     setAdded(n => n + 1)
@@ -68,13 +69,17 @@ export default function AddSheet({ defaults, onClose }) {
             {dueDate && dueDate !== today && dueDate !== tomorrow ? shortDate(dueDate) : 'Дата'}
             <input type="date" value={dueDate || ''} onChange={e => setDueDate(e.target.value || null)} />
           </label>
-          <label className={`m-sheet__chip ${projectId ? 'm-sheet__chip--on' : ''}`}>
-            <Icon name="folder" size={14} />
-            <select value={projectId} onChange={e => setProjectId(e.target.value)}>
-              <option value="">Без проекта</option>
-              {getProjectOptions(projects).map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
-            </select>
-          </label>
+          <ProjectPicker
+            task={{ projectId, dueDate, someday }}
+            projects={projects}
+            className={`m-sheet__chip ${projectId ? 'm-sheet__chip--on' : ''}`}
+            iconSize={14}
+            onChange={changes => {
+              if ('projectId' in changes) setProjectId(changes.projectId)
+              if ('dueDate' in changes) setDueDate(changes.dueDate)
+              if ('someday' in changes) setSomeday(changes.someday)
+            }}
+          />
         </div>
         {added > 0 && <div className="m-sheet__done">Добавлено: {added}</div>}
       </form>

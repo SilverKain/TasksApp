@@ -8,7 +8,7 @@ import { isInbox } from './viewLogic'
  * Кнопка с текущим местом + всплывающий список с поиском.
  * onChange получает поля, которые нужно изменить у задачи.
  */
-export default function ProjectPicker({ task, projects, onChange }) {
+export default function ProjectPicker({ task, projects, onChange, className = '', iconSize = 18 }) {
   const [pos, setPos] = useState(null)
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
@@ -143,10 +143,10 @@ export default function ProjectPicker({ task, projects, onChange }) {
       <button
         ref={btnRef}
         type="button"
-        className={`d-picker ${pos ? 'd-picker--open' : ''}`}
+        className={`d-picker ${pos ? 'd-picker--open' : ''} ${className}`}
         onClick={() => (pos ? close() : open())}
       >
-        <Icon name={icon} size={18} className="d-picker__icon" />
+        <Icon name={icon} size={iconSize} className="d-picker__icon" />
         <span className="d-picker__label">{label}</span>
       </button>
 

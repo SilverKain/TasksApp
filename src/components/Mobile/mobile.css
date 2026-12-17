@@ -392,15 +392,9 @@
 }
 .m-sheet__chip--on { border-color: var(--d-accent); color: var(--d-accent); background: var(--d-accent-soft); }
 .m-sheet__chip input[type='date'] { position: absolute; inset: 0; opacity: 0; width: 100%; }
-.mob .m-sheet__chip select {
-  appearance: none;
-  border: none;
-  background: transparent;
-  color: inherit;
-  font-size: 14px;
-  max-width: 180px;
-  text-overflow: ellipsis;
-}
+/* Выбор проекта (ProjectPicker) в виде чипа */
+.m-sheet__chip .d-picker__icon { color: inherit; }
+.m-sheet__chip .d-picker__label { max-width: 180px; }
 .m-sheet__done { margin-top: 10px; font-size: 13px; color: var(--d-accent); }
 
 /* ---------- Карточка задачи — на весь экран ---------- */
