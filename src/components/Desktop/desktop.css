@@ -828,3 +828,61 @@
 
 /* Ошибка в одной из колонок */
 .desk > .error-boundary { border-left: 1px solid var(--d-border); }
+
+/* ---------- Выбор проекта («Куда») ---------- */
+
+.d-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--d-text);
+  font-size: 13px;
+  text-align: left;
+}
+.d-picker:hover,
+.d-picker--open { background: var(--d-hover); }
+.d-picker__icon { color: var(--d-accent); flex-shrink: 0; }
+.d-picker__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.d-picker__pop {
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: var(--d-panel);
+  border: 1px solid var(--d-border);
+  border-radius: 10px;
+  box-shadow: var(--d-shadow);
+}
+:is(.desk, .mob) .d-picker__search { width: 100%; }
+.d-picker__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.d-picker__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--d-text);
+  font-size: 13px;
+  text-align: left;
+}
+.d-picker__item--active { background: var(--d-hover); }
+.d-picker__item--current { background: var(--d-accent-soft); border-color: var(--d-accent); }
+.d-picker__item-icon { color: var(--d-accent); flex-shrink: 0; }
+.d-picker__check { margin-left: auto; color: var(--d-accent); flex-shrink: 0; }
+.d-picker__empty { padding: 8px 10px; color: var(--d-muted); font-size: 13px; }

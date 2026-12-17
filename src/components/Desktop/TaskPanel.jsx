@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useLayoutEffect } from 'react'
 import { useTaskContext } from '../../context/TaskContext'
-import { getProjectOptions, getProjectPathString } from '../../utils/projectUtils'
+import { getProjectPathString } from '../../utils/projectUtils'
+import ProjectPicker from './ProjectPicker'
 import { formatDate, localToday } from '../../utils/dateUtils'
 import Icon from './Icons'
 import { CheckBox } from './TaskRow'
@@ -175,16 +176,7 @@ export default function TaskPanel({ task, mobile = false }) {
 
           <span className="d-props__label"><Icon name="folder" size={16} /> Проект</span>
           <div className="d-props__value">
-            <select
-              className="d-input d-input--grow"
-              value={task.projectId || ''}
-              onChange={e => set({ projectId: e.target.value || null })}
-            >
-              <option value="">— Без проекта —</option>
-              {getProjectOptions(projects).map(p => (
-                <option key={p.id} value={p.id}>{p.label}</option>
-              ))}
-            </select>
+            <ProjectPicker task={task} projects={projects} onChange={set} />
           </div>
 
           {!isNote && (
