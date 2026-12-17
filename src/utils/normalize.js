@@ -5,6 +5,7 @@
  * от этого падать.
  */
 import { dateToLocalString } from './dateUtils'
+import { normalizeRepeat } from './repeat'
 
 const STATUSES = ['todo', 'in-progress', 'done']
 
@@ -66,6 +67,7 @@ export function normalizeTask(t) {
     archived: !!t.archived,
     someday: !!t.someday,
     deleted: !!t.deleted,
+    repeat: t.type === 'note' ? null : normalizeRepeat(t.repeat),
     createdAt: toIso(t.createdAt),
   }
 }

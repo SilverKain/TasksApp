@@ -10,6 +10,7 @@ import {
 } from '../firebase/firestoreService'
 import { localToday } from '../utils/dateUtils'
 import { normalizeTask, normalizeProject } from '../utils/normalize'
+import { nextRepeatDate } from '../utils/repeat'
 
 const TaskContext = createContext(null)
 
@@ -212,6 +213,15 @@ export function TaskProvider({ children }) {
   const toggleTaskDone = useCallback((id) => {
     const task = tasksRef.current.find(t => t.id === id)
     if (!task) return
+    if (task.status !== 'done' && task.repeat && task.type !== 'note') {
+      // Повторяющаяся задача не закрывается, а переезжает на следующий повтор
+      updateTask(id, {
+        status: 'todo',
+        someday: false,
+        dueDate: nextRepeatDate(task.repeat, task.dueDate, localToday()),
+      })
+      return
+    }
     const status = task.status === 'done' ? 'todo' : 'done'
     updateTask(id, { status })
   }, [updateTask])

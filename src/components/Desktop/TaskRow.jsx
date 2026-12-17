@@ -4,6 +4,7 @@ import { getProjectPathString } from '../../utils/projectUtils'
 import { localToday } from '../../utils/dateUtils'
 import Icon from './Icons'
 import { shortDate, startTaskDrag } from './viewLogic'
+import { repeatLabel } from '../../utils/repeat'
 
 export function CheckBox({ task, size = 'md' }) {
   const { toggleTaskDone } = useTaskContext()
@@ -47,6 +48,9 @@ export default function TaskRow({ task, showProject = false, showDate = true, ac
         {(task.description || task.notes) && <Icon name="note" size={13} className="d-muted" />}
         {task.links?.length > 0 && <Icon name="link" size={13} className="d-muted" />}
         {task.status === 'in-progress' && <span className="d-chip d-chip--accent">в процессе</span>}
+        {!isNote && task.repeat && (
+          <span className="d-chip" title={'Повтор: ' + repeatLabel(task.repeat)}><Icon name="repeat" size={12} /> {repeatLabel(task.repeat)}</span>
+        )}
         {task.someday && <span className="d-chip"><Icon name="someday" size={12} /> когда-нибудь</span>}
         {projectName && <span className="d-chip"><Icon name="folder" size={12} /> {projectName}</span>}
         {showDate && !isNote && task.dueDate && (

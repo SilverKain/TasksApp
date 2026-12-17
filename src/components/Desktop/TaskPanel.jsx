@@ -5,6 +5,7 @@ import { formatDate, localToday } from '../../utils/dateUtils'
 import Icon from './Icons'
 import { CheckBox } from './TaskRow'
 import { addDays, dayStr, parseDay, shortDate } from './viewLogic'
+import { REPEAT_TYPES, WEEK, alignDueDate } from '../../utils/repeat'
 
 const STATUSES = [
   { value: 'todo', label: 'Ждёт' },
@@ -28,7 +29,7 @@ const AutoText = React.forwardRef(function AutoText({ value, className = '', ...
 export default function TaskPanel({ task, mobile = false }) {
   const {
     projects, updateTask, deleteTask, restoreTask, deleteTaskForever,
-    setSelectedTaskId, newTaskId, setNewTaskId,
+    setSelectedTaskId, newTaskId, setNewTaskId, toggleTaskDone,
   } = useTaskContext()
   const [newLink, setNewLink] = useState('')
   const titleRef = useRef(null)
@@ -36,6 +37,27 @@ export default function TaskPanel({ task, mobile = false }) {
 
   const isNote = task.type === 'note'
   const set = (changes) => updateTask(task.id, changes)
+
+  // Новый повтор (null — выключить). Срок подстраивается под повтор,
+  // «Когда-нибудь» с повтором несовместимо
+  const setRepeat = (repeat) => {
+    if (!repeat) { set({ repeat: null }); return }
+    set({ repeat, someday: false, dueDate: alignDueDate(repeat, task.dueDate, localToday()) })
+  }
+
+  const changeRepeatType = (type) => {
+    if (!type) { setRepeat(null); return }
+    const weekday = parseDay(task.dueDate || localToday()).getDay()
+    const days = type === 'weekdays' ? (task.repeat?.days?.length ? task.repeat.days : [weekday]) : []
+    setRepeat({ type, days })
+  }
+
+  const toggleRepeatDay = (day) => {
+    const cur = task.repeat.days
+    const days = cur.includes(day) ? cur.filter(d => d !== day) : [...cur, day].sort()
+    if (days.length === 0) return // хотя бы один день
+    setRepeat({ type: 'weekdays', days })
+  }
 
   // Новая задача — сразу в поле названия
   useEffect(() => {
@@ -143,7 +165,7 @@ export default function TaskPanel({ task, mobile = false }) {
                   <button className="d-chip d-chip--btn" onClick={() => set({ dueDate: tomorrow, someday: false })}>Завтра</button>
                 )}
                 {task.dueDate && (
-                  <button className="d-icon-btn d-icon-btn--sm" title="Убрать дату" onClick={() => set({ dueDate: null })}>
+                  <button className="d-icon-btn d-icon-btn--sm" title="Убрать дату" onClick={() => set({ dueDate: null, repeat: null })}>
                     <Icon name="x" size={14} />
                   </button>
                 )}
@@ -174,12 +196,38 @@ export default function TaskPanel({ task, mobile = false }) {
                     <button
                       key={s.value}
                       className={task.status === s.value ? 'active' : ''}
-                      onClick={() => set({ status: s.value })}
+                      onClick={() => (s.value === 'done' && task.repeat && task.status !== 'done'
+                        ? toggleTaskDone(task.id)
+                        : set({ status: s.value }))}
                     >
                       {s.label}
                     </button>
                   ))}
                 </div>
+              </div>
+
+              <span className="d-props__label"><Icon name="repeat" size={16} /> Повтор</span>
+              <div className="d-props__value">
+                <select
+                  className="d-input"
+                  value={task.repeat?.type || ''}
+                  onChange={e => changeRepeatType(e.target.value)}
+                >
+                  {REPEAT_TYPES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
+                </select>
+                {task.repeat?.type === 'weekdays' && (
+                  <div className="d-segmented d-segmented--sm">
+                    {WEEK.map(w => (
+                      <button
+                        key={w.day}
+                        className={task.repeat.days.includes(w.day) ? 'active' : ''}
+                        onClick={() => toggleRepeatDay(w.day)}
+                      >
+                        {w.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <span className="d-props__label"><Icon name="someday" size={16} /> Когда-нибудь</span>
@@ -188,7 +236,7 @@ export default function TaskPanel({ task, mobile = false }) {
                   className={`d-switch ${task.someday ? 'd-switch--on' : ''}`}
                   role="switch"
                   aria-checked={task.someday}
-                  onClick={() => set(task.someday ? { someday: false } : { someday: true, dueDate: null })}
+                  onClick={() => set(task.someday ? { someday: false } : { someday: true, dueDate: null, repeat: null })}
                 />
                 {task.someday && <span className="d-muted d-props__hint">без даты, в разделе «Когда-нибудь»</span>}
               </div>
