@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react'
+import React, { useState, useRef, useEffect, useLayoutEffect } from 'react'
 import { getProjectPath } from '../../utils/projectUtils'
 import Icon from './Icons'
 import { isInbox } from './viewLogic'
@@ -45,41 +45,78 @@ export default function ProjectPicker({ task, projects, onChange }) {
       ? { ...o, depth: 0, title: getProjectPath(o.id, projects).map(p => p.title || 'Новый проект').join(' / ') }
       : o))
 
-  const open = () => {
+  // Положение окошка: под кнопкой, а если не влезает в видимую
+  // область (на телефоне её урезает клавиатура) — над кнопкой
+  // или прижатым к верху видимой области
+  const place = () => {
+    if (!btnRef.current) return
     const r = btnRef.current.getBoundingClientRect()
-    const width = Math.max(260, Math.min(r.width, 360))
+    const vv = window.visualViewport
+    const viewTop = vv ? vv.offsetTop : 0
+    const viewBottom = vv ? vv.offsetTop + vv.height : window.innerHeight
+    const width = Math.min(Math.max(260, Math.min(r.width, 360)), window.innerWidth - 16)
     const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8))
-    // Не помещается снизу — открываем вверх
-    const spaceBelow = window.innerHeight - r.bottom
-    const style = spaceBelow < 300 && r.top > spaceBelow
-      ? { left, width, bottom: window.innerHeight - r.top + 4 }
-      : { left, width, top: r.bottom + 4 }
+    const h = popRef.current?.offsetHeight || 340
+    let top = r.bottom + 4
+    if (top + h > viewBottom - 8) {
+      top = r.top - h - 4 >= viewTop + 8 ? r.top - h - 4 : Math.max(viewTop + 8, viewBottom - h - 8)
+    }
+    setPos(prev => (prev && prev.top === top && prev.left === left && prev.width === width ? prev : { top, left, width }))
+  }
+
+  const open = () => {
     setQuery('')
     const all = ['inbox', 'noproject', ...tree.map(p => p.id)]
     setActive(Math.max(0, all.indexOf(current)))
-    setPos(style)
+    place()
   }
 
   const close = () => setPos(null)
+  const isOpen = pos !== null
+
+  // Первый показ — уточняем положение по реальной высоте окошка;
+  // при поиске высота меняется — тоже
+  useLayoutEffect(() => {
+    if (isOpen) place()
+  }, [isOpen, query]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (!pos) return
+    if (!isOpen) return
     const onDown = (e) => {
       if (popRef.current?.contains(e.target) || btnRef.current?.contains(e.target)) return
       close()
     }
+    // Клавиатура телефона меняет только высоту — не закрываем, а сдвигаем.
+    // Закрываем только при изменении ширины (поворот экрана, окно браузера)
+    let width = window.innerWidth
+    const onResize = () => {
+      if (window.innerWidth !== width) { width = window.innerWidth; close(); return }
+      place()
+    }
+    const vv = window.visualViewport
     document.addEventListener('mousedown', onDown)
-    window.addEventListener('resize', close)
+    window.addEventListener('resize', onResize)
+    vv?.addEventListener('resize', onResize)
+    vv?.addEventListener('scroll', onResize)
     return () => {
       document.removeEventListener('mousedown', onDown)
-      window.removeEventListener('resize', close)
+      window.removeEventListener('resize', onResize)
+      vv?.removeEventListener('resize', onResize)
+      vv?.removeEventListener('scroll', onResize)
     }
-  }, [pos])
+  }, [isOpen]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Выбранный пункт всегда в зоне видимости
+  // Выбранный пункт всегда в зоне видимости — прокручиваем только сам список,
+  // scrollIntoView двигал бы и страницу
   useEffect(() => {
-    listRef.current?.children[active]?.scrollIntoView({ block: 'nearest' })
-  }, [active, pos])
+    const list = listRef.current
+    const el = list?.children[active]
+    if (!el) return
+    if (el.offsetTop < list.scrollTop) list.scrollTop = el.offsetTop
+    else if (el.offsetTop + el.offsetHeight > list.scrollTop + list.clientHeight) {
+      list.scrollTop = el.offsetTop + el.offsetHeight - list.clientHeight
+    }
+  }, [active, isOpen])
 
   const pick = (id) => {
     if (id === 'inbox') onChange({ projectId: null, dueDate: null, someday: false, repeat: null })
@@ -136,6 +173,9 @@ export default function ProjectPicker({ task, projects, onChange }) {
                 ].join(' ')}
                 style={{ paddingLeft: 10 + o.depth * 18 }}
                 onMouseEnter={() => setActive(i)}
+                // Не забираем фокус у поиска: иначе на телефоне прячется
+                // клавиатура, список прыгает и нажатие промахивается
+                onMouseDown={e => e.preventDefault()}
                 onClick={() => pick(o.id)}
               >
                 <Icon name={o.icon} size={18} className="d-picker__item-icon" />

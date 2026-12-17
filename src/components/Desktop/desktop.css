@@ -865,7 +865,8 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  max-height: 260px;
+  max-height: min(260px, 32vh);
+  position: relative;
   overflow-y: auto;
 }
 .d-picker__item {
