@@ -41,7 +41,8 @@ export default function MobileMenu({ view, onNavigate }) {
     today: openTasks.filter(t => t.type !== 'note' && t.dueDate && t.dueDate <= today).length,
     trash: tasks.filter(t => t.deleted).length,
   }
-  const openCount = (id) => openTasks.filter(t => t.projectId === id).length
+  // Счётчик проекта — только невыполненные задачи, без заметок
+  const openCount = (id) => openTasks.filter(t => t.type !== 'note' && t.projectId === id).length
 
   const toggleProjects = () => {
     setProjectsOpen(v => {

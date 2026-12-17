@@ -147,7 +147,8 @@ export default function Sidebar({ view, onNavigate }) {
     trash: tasks.filter(t => t.deleted).length || null,
   }
 
-  const openCount = (projectId) => openTasks.filter(t => t.projectId === projectId).length
+  // Счётчик проекта — только невыполненные задачи, без заметок
+  const openCount = (projectId) => openTasks.filter(t => t.type !== 'note' && t.projectId === projectId).length
 
   const handleDrop = (item, taskId) => {
     if (item.type === 'trash') { deleteTask(taskId); return }
