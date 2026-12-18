@@ -27,7 +27,7 @@ export const VIEW_META = {
 export const isInbox = t => !t.projectId && !t.dueDate && !t.someday
 
 /** Невыполненная (заметки всегда считаются открытыми) */
-export const isOpen = t => t.type === 'note' || t.status !== 'done'
+export const isOpen = t => t.type === 'note' || (t.status !== 'done' && t.status !== 'missed')
 
 export const byCreated = (a, b) => (a.createdAt || '').localeCompare(b.createdAt || '')
 export const byCreatedDesc = (a, b) => byCreated(b, a)

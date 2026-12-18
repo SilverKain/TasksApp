@@ -58,13 +58,23 @@ function getGroups(view, tasks, activeTasks) {
         done(closed),
       ]
     }
-    case 'completed':
-      // Все выполненные задачи — пока их не убрали в архив или корзину
-      return [{
-        key: 'all',
-        tasks: activeTasks.filter(t => t.type !== 'note' && t.status === 'done')
-          .sort((a, b) => (b.completedAt || b.createdAt || '').localeCompare(a.completedAt || a.createdAt || '')),
-      }]
+    case 'completed': {
+      // Все выполненные задачи — пока их не убрали в архив или корзину,
+      // и пропущенные повторы («не выполнено»)
+      const recent = (a, b) => (b.completedAt || b.dueDate || b.createdAt || '')
+        .localeCompare(a.completedAt || a.dueDate || a.createdAt || '')
+      const tasksOnly = activeTasks.filter(t => t.type !== 'note')
+      return [
+        { key: 'all', tasks: tasksOnly.filter(t => t.status === 'done').sort(recent) },
+        {
+          key: 'missed',
+          title: 'Не выполнено',
+          tone: 'danger',
+          tasks: tasksOnly.filter(t => t.status === 'missed')
+            .sort((a, b) => (b.dueDate || '').localeCompare(a.dueDate || '')),
+        },
+      ]
+    }
     case 'archive':
       return [{ key: 'all', tasks: tasks.filter(t => t.archived && !t.deleted).sort(byCreatedDesc) }]
     case 'trash':

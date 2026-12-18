@@ -69,8 +69,9 @@ export default function SettingsView() {
 
   const live = tasks.filter(t => !t.deleted)
   const stats = [
-    ['Задачи', live.filter(t => t.type !== 'note' && !t.archived && t.status !== 'done').length],
+    ['Задачи', live.filter(t => t.type !== 'note' && !t.archived && t.status !== 'done' && t.status !== 'missed').length],
     ['Выполнено', live.filter(t => t.type !== 'note' && !t.archived && t.status === 'done').length],
+    ['Не выполнено', live.filter(t => t.type !== 'note' && !t.archived && t.status === 'missed').length],
     ['Заметки', live.filter(t => t.type === 'note' && !t.archived).length],
     ['Проекты', projects.length],
     ['В архиве', live.filter(t => t.archived).length],

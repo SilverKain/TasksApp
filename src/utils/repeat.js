@@ -88,6 +88,18 @@ export function nextRepeatDate(repeat, dueDate, today) {
 }
 
 /**
+ * Дата следующего повтора при смене дня: ближайший подходящий день
+ * после срока задачи, но не раньше сегодняшнего —
+ * пропущенные дни не накапливаются.
+ */
+export function upcomingRepeatDate(repeat, dueDate, today) {
+  const anchor = parse(dueDate)
+  const afterDue = dateToLocalString(plusDays(anchor, 1))
+  const from = afterDue > today ? afterDue : today
+  return dateToLocalString(findFrom(repeat, parse(from), anchor))
+}
+
+/**
  * Срок задачи при включении/изменении повтора:
  * текущий срок, если он подходит, иначе ближайший подходящий день с сегодня.
  */

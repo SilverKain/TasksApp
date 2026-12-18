@@ -417,6 +417,7 @@
 .d-row--selected:hover { background: var(--d-active); border-bottom-color: transparent; }
 .d-row:active { cursor: grabbing; }
 .d-row--done .d-row__title { color: var(--d-muted); text-decoration: line-through; }
+.d-row--missed .d-row__title { color: var(--d-muted); }
 .d-row__note { color: var(--d-muted); display: inline-flex; width: 20px; justify-content: center; }
 .d-row__title {
   flex: 1;
@@ -445,6 +446,7 @@
 .d-check:hover { border-color: var(--d-accent); }
 .d-check--progress { border-color: var(--d-accent); box-shadow: inset 0 0 0 3px var(--d-bg), inset 0 0 0 8px var(--d-accent); }
 .d-check--done { background: var(--d-success); border-color: var(--d-success); box-shadow: none; }
+.d-check--missed { background: var(--d-danger); border-color: var(--d-danger); box-shadow: none; }
 .d-check--lg { width: 24px; height: 24px; }
 .d-check--sm { width: 14px; height: 14px; border-width: 1.5px; }
 
@@ -597,6 +599,7 @@
 .d-cal__task--selected { outline: 1px solid var(--d-accent); }
 .d-cal__task--done { background: var(--d-hover); color: var(--d-muted); }
 .d-cal__task--done .d-cal__task-title { text-decoration: line-through; }
+.d-cal__task--missed { background: var(--d-danger-soft); color: var(--d-muted); }
 .d-cal__task-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .d-cal__dot {
   width: 10px;
@@ -606,6 +609,7 @@
   flex-shrink: 0;
 }
 .d-cal__dot--done { background: var(--d-success); border-color: var(--d-success); }
+.d-cal__dot--missed { background: var(--d-danger); border-color: var(--d-danger); }
 
 /* ---------- Настройки ---------- */
 

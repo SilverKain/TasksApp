@@ -34,7 +34,7 @@ function CalendarCell({ date, inMonth, isToday, weekend, tasks }) {
         {tasks.map(t => (
           <div
             key={t.id}
-            className={`d-cal__task ${t.status === 'done' ? 'd-cal__task--done' : ''} ${selectedTaskId === t.id ? 'd-cal__task--selected' : ''}`}
+            className={`d-cal__task ${t.status === 'done' ? 'd-cal__task--done' : ''} ${t.status === 'missed' ? 'd-cal__task--missed' : ''} ${selectedTaskId === t.id ? 'd-cal__task--selected' : ''}`}
             onClick={() => setSelectedTaskId(t.id)}
             onDoubleClick={e => e.stopPropagation()}
             draggable
@@ -42,7 +42,7 @@ function CalendarCell({ date, inMonth, isToday, weekend, tasks }) {
             title={t.title}
           >
             <button
-              className={`d-cal__dot ${t.status === 'done' ? 'd-cal__dot--done' : ''}`}
+              className={`d-cal__dot ${t.status === 'done' ? 'd-cal__dot--done' : ''} ${t.status === 'missed' ? 'd-cal__dot--missed' : ''}`}
               onClick={e => { e.stopPropagation(); toggleTaskDone(t.id) }}
               title={t.status === 'done' ? 'Отметить невыполненной' : 'Отметить выполненной'}
             />

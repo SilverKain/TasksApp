@@ -13,10 +13,14 @@ const projsCol  = (uid) => collection(db, 'users', uid, 'projects')
 const taskDoc   = (uid, id) => doc(db, 'users', uid, 'tasks', id)
 const projectDoc = (uid, id) => doc(db, 'users', uid, 'projects', id)
 
-/** Подписка на задачи пользователя в реальном времени */
+/**
+ * Подписка на задачи пользователя в реальном времени.
+ * Второй аргумент колбэка — fromCache: данные из локального кэша,
+ * ещё не сверенные с сервером.
+ */
 export function subscribeUserTasks(uid, callback, onError) {
-  return onSnapshot(tasksCol(uid), (snap) => {
-    callback(snap.docs.map(d => ({ ...d.data(), id: d.id })))
+  return onSnapshot(tasksCol(uid), { includeMetadataChanges: true }, (snap) => {
+    callback(snap.docs.map(d => ({ ...d.data(), id: d.id })), snap.metadata.fromCache)
   }, (err) => {
     console.error('subscribeUserTasks error:', err)
     onError && onError(err)

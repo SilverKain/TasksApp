@@ -13,6 +13,8 @@ const STATUSES = [
   { value: 'in-progress', label: 'В работе' },
   { value: 'done', label: 'Готово' },
 ]
+// Ставится автоматически пропущенному повтору, вручную не выбирается
+const MISSED = { value: 'missed', label: 'Не выполнено' }
 
 /** textarea, растущая по высоте содержимого */
 const AutoText = React.forwardRef(function AutoText({ value, className = '', ...props }, ref) {
@@ -196,13 +198,11 @@ export default function TaskPanel({ task, mobile = false }) {
               <span className="d-props__label"><Icon name="flag" size={16} /> Статус</span>
               <div className="d-props__value">
                 <div className="d-segmented d-segmented--sm">
-                  {STATUSES.map(s => (
+                  {(task.status === 'missed' ? [...STATUSES, MISSED] : STATUSES).map(s => (
                     <button
                       key={s.value}
                       className={task.status === s.value ? 'active' : ''}
-                      onClick={() => (s.value === 'done' && task.repeat && task.status !== 'done'
-                        ? toggleTaskDone(task.id)
-                        : set({ status: s.value }))}
+                      onClick={() => set({ status: s.value })}
                     >
                       {s.label}
                     </button>

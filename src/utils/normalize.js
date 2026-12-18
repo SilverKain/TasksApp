@@ -7,7 +7,8 @@
 import { dateToLocalString } from './dateUtils'
 import { normalizeRepeat } from './repeat'
 
-const STATUSES = ['todo', 'in-progress', 'done']
+// missed — прошедший повтор, который так и не сделали
+const STATUSES = ['todo', 'in-progress', 'done', 'missed']
 
 // Timestamp Firestore, Date, число или строка → Date | null
 function toDate(v) {

@@ -8,9 +8,9 @@ import {
   upsertProject,
   deleteProjectDoc,
 } from '../firebase/firestoreService'
-import { localToday } from '../utils/dateUtils'
+import { localToday, dateToLocalString } from '../utils/dateUtils'
 import { normalizeTask, normalizeProject } from '../utils/normalize'
-import { nextRepeatDate } from '../utils/repeat'
+import { upcomingRepeatDate } from '../utils/repeat'
 
 const TaskContext = createContext(null)
 
@@ -30,6 +30,20 @@ export function TaskProvider({ children }) {
   const [newTaskId, setNewTaskId] = useState(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [filterProjectId, setFilterProjectId] = useState(null)
+  // Задачи хотя бы раз пришли с сервера (а не только из кэша)
+  const [serverSynced, setServerSynced] = useState(false)
+  // Текущий день — меняется в полночь, если приложение открыто
+  const [today, setToday] = useState(localToday)
+
+  useEffect(() => {
+    const check = () => setToday(localToday())
+    const timer = setInterval(check, 60 * 1000)
+    document.addEventListener('visibilitychange', check)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', check)
+    }
+  }, [])
 
   // Взаимное исключение: выбор задачи сбрасывает проект и наоборот
   const setSelectedTaskId = useCallback((id) => {
@@ -107,7 +121,9 @@ export function TaskProvider({ children }) {
       clearTimeout(timeout)
     }
 
-    const unsubTasks = subscribeUserTasks(uid, (remoteTasks) => {
+    setServerSynced(false)
+    const unsubTasks = subscribeUserTasks(uid, (remoteTasks, fromCache) => {
+      if (!fromCache) setServerSynced(true)
       // Поверх данных сервера накладываем ещё не отправленный
       // текст, иначе он «откатится» во время набора
       const pending = pendingRef.current
@@ -182,7 +198,7 @@ export function TaskProvider({ children }) {
 
   const archiveCompleted = useCallback(() => {
     const ids = tasksRef.current
-      .filter(t => t.type !== 'note' && t.status === 'done' && !t.archived && !t.deleted)
+      .filter(t => t.type !== 'note' && (t.status === 'done' || t.status === 'missed') && !t.archived && !t.deleted)
       .map(t => t.id)
     if (ids.length === 0) return
     const idSet = new Set(ids)
@@ -214,21 +230,62 @@ export function TaskProvider({ children }) {
     tasksRef.current.filter(t => t.deleted).forEach(t => deleteTaskForever(t.id))
   }, [deleteTaskForever])
 
+  // Повторяющаяся задача тоже просто отмечается выполненной —
+  // следующий повтор появится с началом нового дня (см. ниже)
   const toggleTaskDone = useCallback((id) => {
     const task = tasksRef.current.find(t => t.id === id)
     if (!task) return
-    if (task.status !== 'done' && task.repeat && task.type !== 'note') {
-      // Повторяющаяся задача не закрывается, а переезжает на следующий повтор
-      updateTask(id, {
-        status: 'todo',
-        someday: false,
-        dueDate: nextRepeatDate(task.repeat, task.dueDate, localToday()),
-      })
-      return
-    }
     const status = task.status === 'done' ? 'todo' : 'done'
     updateTask(id, { status })
   }, [updateTask])
+
+  // ---- Повторы при смене дня ----
+  // У повторяющейся задачи всегда одна активная копия. Когда её день прошёл:
+  //  - выполнена → в истории остаётся выполненная запись, а задача
+  //    переезжает на следующий повтор;
+  //  - не выполнена → в истории остаётся запись «не выполнено», а задача
+  //    переезжает на ближайший повтор (не раньше сегодня), без накопления
+  //    просроченных копий.
+  // Запись истории получает id «<задача>@<дата>» — если смену дня обработают
+  // сразу два устройства, они запишут одно и то же, без дублей.
+  useEffect(() => {
+    if (!uid || !serverSynced) return
+    const rolled = new Map() // id → изменения исходной задачи
+    const copies = []
+    tasksRef.current.forEach(t => {
+      if (t.type === 'note' || !t.repeat || !t.dueDate || t.archived || t.deleted) return
+      const done = t.status === 'done'
+      const doneDay = done && t.completedAt ? dateToLocalString(new Date(t.completedAt)) : t.dueDate
+      const dayPassed = done ? doneDay < today : t.dueDate < today
+      if (!dayPassed) return
+
+      copies.push({
+        ...t,
+        id: `${t.id}@${t.dueDate}`,
+        repeat: null,
+        repeatOf: t.id,
+        someday: false,
+        status: done ? 'done' : 'missed',
+        completedAt: done ? (t.completedAt || null) : null,
+      })
+      rolled.set(t.id, {
+        dueDate: upcomingRepeatDate(t.repeat, t.dueDate, today),
+        status: 'todo',
+        completedAt: null,
+        someday: false,
+      })
+    })
+    if (rolled.size === 0) return
+
+    setTasks(prev => [
+      ...prev
+        .filter(t => !copies.some(c => c.id === t.id))
+        .map(t => (rolled.has(t.id) ? { ...t, ...rolled.get(t.id) } : t)),
+      ...copies,
+    ])
+    copies.forEach(c => upsertTask(uid, c.id, c))
+    rolled.forEach((changes, id) => upsertTask(uid, id, changes))
+  }, [uid, serverSynced, today, tasks])
 
   // ---- Projects CRUD ----
 
@@ -295,13 +352,14 @@ export function TaskProvider({ children }) {
     : activeTasks
 
   const todayStr = localToday()
+  const closed = t => t.status === 'done' || t.status === 'missed'
 
   const todayTasks = activeTasks.filter(
-    t => t.type !== 'note' && t.dueDate === todayStr && t.status !== 'done'
+    t => t.type !== 'note' && t.dueDate === todayStr && !closed(t)
   )
 
   const overdueTasks = activeTasks.filter(
-    t => t.type !== 'note' && t.dueDate && t.dueDate < todayStr && t.status !== 'done'
+    t => t.type !== 'note' && t.dueDate && t.dueDate < todayStr && !closed(t)
   )
 
   const inboxTasks = activeTasks.filter(t => !t.projectId)
