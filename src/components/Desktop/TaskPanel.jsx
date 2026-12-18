@@ -4,7 +4,8 @@ import { getProjectPathString } from '../../utils/projectUtils'
 import ProjectPicker from './ProjectPicker'
 import { formatDate, localToday } from '../../utils/dateUtils'
 import Icon from './Icons'
-import { CheckBox } from './TaskRow'
+import { CheckBox, TagChip } from './TaskRow'
+import { cleanTag } from '../../utils/normalize'
 import { addDays, dayStr, parseDay, shortDate } from './viewLogic'
 import { REPEAT_TYPES, WEEK, alignDueDate } from '../../utils/repeat'
 
@@ -15,6 +16,51 @@ const STATUSES = [
 ]
 // Ставится автоматически пропущенному повтору, вручную не выбирается
 const MISSED = { value: 'missed', label: 'Не выполнено' }
+
+/** Тэги задачи: Enter или запятая — добавить, Backspace в пустом поле — убрать последний */
+function TagEditor({ tags, onChange }) {
+  const { allTags } = useTaskContext()
+  const [text, setText] = useState('')
+
+  const add = (raw) => {
+    const tag = cleanTag(raw)
+    setText('')
+    if (!tag || tags.some(t => t.toLowerCase() === tag.toLowerCase())) return
+    // Если такой тэг уже есть у других задач — берём его написание
+    const known = allTags.find(t => t.toLowerCase() === tag.toLowerCase())
+    onChange([...tags, known || tag])
+  }
+
+  const suggestions = allTags.filter(t => !tags.some(x => x.toLowerCase() === t.toLowerCase()))
+
+  return (
+    <div className="d-tags">
+      {tags.map(tag => (
+        <TagChip key={tag} tag={tag} onRemove={() => onChange(tags.filter(t => t !== tag))} />
+      ))}
+      <input
+        className="d-tags__input"
+        value={text}
+        list="d-tags-list"
+        placeholder={tags.length ? '' : 'Добавить тэг'}
+        onChange={e => {
+          const v = e.target.value
+          if (v.includes(',')) { v.split(',').forEach(add); return }
+          setText(v)
+        }}
+        onKeyDown={e => {
+          if (e.key === 'Enter') { e.preventDefault(); add(text) }
+          if (e.key === 'Backspace' && !text && tags.length) onChange(tags.slice(0, -1))
+          if (e.key === 'Escape' && text) { e.stopPropagation(); setText('') }
+        }}
+        onBlur={() => text && add(text)}
+      />
+      <datalist id="d-tags-list">
+        {suggestions.map(t => <option key={t} value={t} />)}
+      </datalist>
+    </div>
+  )
+}
 
 /** textarea, растущая по высоте содержимого */
 const AutoText = React.forwardRef(function AutoText({ value, className = '', ...props }, ref) {
@@ -111,7 +157,7 @@ export default function TaskPanel({ task, mobile = false }) {
           </button>
         )}
         {!task.deleted && !task.archived && (
-          <button className="d-icon-btn" title="В архив" onClick={() => { set({ archived: true }); setSelectedTaskId(null) }}>
+          <button className="d-icon-btn" title={isNote ? 'В архив' : 'Завершить'} onClick={() => { set({ archived: true }); setSelectedTaskId(null) }}>
             <Icon name="box" />
           </button>
         )}
@@ -143,9 +189,12 @@ export default function TaskPanel({ task, mobile = false }) {
       )}
       {task.archived && !task.deleted && (
         <div className="d-banner">
-          <span>В архиве</span>
-          <button className="d-btn d-btn--sm" onClick={() => set({ archived: false, archiveSectionId: null })}>
-            <Icon name="restore" size={14} /> Вернуть из архива
+          <span>{isNote ? 'В архиве' : 'Завершено'}</span>
+          <button
+            className="d-btn d-btn--sm"
+            onClick={() => set(isNote ? { archived: false, archiveSectionId: null } : { archived: false, status: 'todo' })}
+          >
+            <Icon name="restore" size={14} /> {isNote ? 'Вернуть из архива' : 'Снова начать'}
           </button>
         </div>
       )}
@@ -209,6 +258,11 @@ export default function TaskPanel({ task, mobile = false }) {
           <span className="d-props__label"><Icon name="folder" size={16} /> Проект</span>
           <div className="d-props__value">
             <ProjectPicker task={task} projects={projects} onChange={set} />
+          </div>
+
+          <span className="d-props__label"><Icon name="tag" size={16} /> Тэги</span>
+          <div className="d-props__value">
+            <TagEditor tags={task.tags || []} onChange={tags => set({ tags })} />
           </div>
 
           {!isNote && (

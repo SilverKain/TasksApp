@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { useTaskContext } from '../../context/TaskContext'
+import { NavContext } from '../../context/NavContext'
 import ErrorBoundary from '../ErrorBoundary/ErrorBoundary'
 import Icon from '../Desktop/Icons'
 import MainView from '../Desktop/MainView'
@@ -69,6 +70,7 @@ export default function MobileApp() {
   const tab = menuOpen ? 'menu' : view.type === 'today' ? 'today' : view.type === 'plans' ? 'plans' : null
 
   return (
+    <NavContext.Provider value={navigate}>
     <div className="mob">
       <div className="mob__screen">
         {menuOpen ? (
@@ -118,5 +120,6 @@ export default function MobileApp() {
         </div>
       )}
     </div>
+    </NavContext.Provider>
   )
 }

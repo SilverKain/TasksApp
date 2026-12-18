@@ -109,7 +109,18 @@ export function alignDueDate(repeat, dueDate, today) {
   return dateToLocalString(findFrom(repeat, parse(today), anchor))
 }
 
-/** Короткая подпись для строки задачи */
+/** Сокращение для списка: Д, Н, Г или дни через запятую (Пн, Ср, Пт) */
+export function repeatShort(repeat) {
+  if (!repeat) return ''
+  if (repeat.type === 'daily') return 'Д'
+  if (repeat.type === 'weekly') return 'Н'
+  if (repeat.type === 'yearly') return 'Г'
+  const days = WEEK.filter(w => repeat.days.includes(w.day))
+  if (days.length === 7) return 'Д'
+  return days.map(w => w.label).join(', ')
+}
+
+/** Подпись для подсказки */
 export function repeatLabel(repeat) {
   if (!repeat) return ''
   if (repeat.type === 'weekdays') {

@@ -1,10 +1,40 @@
 import React from 'react'
 import { useTaskContext } from '../../context/TaskContext'
-import { getProjectPathString } from '../../utils/projectUtils'
+import { useNavigate } from '../../context/NavContext'
 import { localToday } from '../../utils/dateUtils'
 import Icon from './Icons'
 import { shortDate, startTaskDrag } from './viewLogic'
-import { repeatLabel } from '../../utils/repeat'
+import { repeatLabel, repeatShort } from '../../utils/repeat'
+
+/** Тэг-чип: клик открывает все задачи с этим тэгом */
+export function TagChip({ tag, onRemove }) {
+  const navigate = useNavigate()
+  const { setSelectedTaskId } = useTaskContext()
+  return (
+    <span
+      className="d-chip d-chip--tag"
+      role="button"
+      title={`Все задачи с тэгом #${tag}`}
+      onClick={e => {
+        e.stopPropagation()
+        if (!navigate) return
+        setSelectedTaskId(null)
+        navigate({ type: 'tag', tag })
+      }}
+    >
+      #{tag}
+      {onRemove && (
+        <button
+          className="d-chip__x"
+          title="Убрать тэг"
+          onClick={e => { e.stopPropagation(); onRemove() }}
+        >
+          <Icon name="x" size={11} />
+        </button>
+      )}
+    </span>
+  )
+}
 
 export function CheckBox({ task, size = 'md' }) {
   const { toggleTaskDone } = useTaskContext()
@@ -22,14 +52,15 @@ export function CheckBox({ task, size = 'md' }) {
   )
 }
 
+// showProject оставлен для совместимости: вместо проекта в строке показываются тэги
+// eslint-disable-next-line no-unused-vars
 export default function TaskRow({ task, showProject = false, showDate = true, actions = null }) {
-  const { selectedTaskId, setSelectedTaskId, projects } = useTaskContext()
+  const { selectedTaskId, setSelectedTaskId } = useTaskContext()
   const isNote = task.type === 'note'
   const done = !isNote && task.status === 'done'
   const missed = !isNote && task.status === 'missed'
   const today = localToday()
   const overdue = !isNote && !done && !missed && task.dueDate && task.dueDate < today
-  const projectName = showProject && task.projectId ? getProjectPathString(task.projectId, projects) : ''
 
   return (
     <div
@@ -53,10 +84,10 @@ export default function TaskRow({ task, showProject = false, showDate = true, ac
         {task.status === 'in-progress' && <span className="d-chip d-chip--accent">в процессе</span>}
         {missed && <span className="d-chip d-chip--danger">не выполнено</span>}
         {!isNote && task.repeat && (
-          <span className="d-chip" title={'Повтор: ' + repeatLabel(task.repeat)}><Icon name="repeat" size={12} /> {repeatLabel(task.repeat)}</span>
+          <span className="d-chip" title={'Повтор: ' + repeatLabel(task.repeat)}><Icon name="repeat" size={12} /> {repeatShort(task.repeat)}</span>
         )}
         {task.someday && <span className="d-chip"><Icon name="someday" size={12} /> когда-нибудь</span>}
-        {projectName && <span className="d-chip"><Icon name="folder" size={12} /> {projectName}</span>}
+        {task.tags?.map(tag => <TagChip key={tag} tag={tag} />)}
         {showDate && !isNote && task.dueDate && (
           <span className={`d-chip ${overdue ? 'd-chip--danger' : task.dueDate === today ? 'd-chip--accent' : ''}`}>
             {shortDate(task.dueDate)}

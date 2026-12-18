@@ -51,6 +51,20 @@ function toLinks(v) {
     .filter(Boolean)
 }
 
+// Тэги: непустые строки без «#», без повторов (регистр не важен)
+export function cleanTag(v) {
+  return toText(v).replace(/^#+/, '').replace(/,/g, ' ').trim().replace(/\s+/g, ' ')
+}
+function toTags(v) {
+  const seen = new Set()
+  return (Array.isArray(v) ? v : []).map(cleanTag).filter(t => {
+    const key = t.toLowerCase()
+    if (!t || seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
 const toId = v => (v == null || v === '' ? null : String(v))
 
 export function normalizeTask(t) {
@@ -61,6 +75,7 @@ export function normalizeTask(t) {
     description: toText(t.description),
     notes: toText(t.notes),
     links: toLinks(t.links),
+    tags: toTags(t.tags),
     projectId: toId(t.projectId),
     dueDate: toDueDate(t.dueDate),
     status: STATUSES.includes(t.status) ? t.status : 'todo',

@@ -166,6 +166,7 @@ export function TaskProvider({ children }) {
       title: '',
       description: '',
       links: [],
+      tags: [],
       notes: '',
       projectId: null,
       dueDate: null,
@@ -381,7 +382,8 @@ export function TaskProvider({ children }) {
     ? activeTasks.filter(t =>
         (t.title || '').toLowerCase().includes(query) ||
         (t.description || '').toLowerCase().includes(query) ||
-        (t.notes || '').toLowerCase().includes(query)
+        (t.notes || '').toLowerCase().includes(query) ||
+        (t.tags || []).some(tag => tag.toLowerCase().includes(query))
       )
     : activeTasks
 
@@ -397,6 +399,11 @@ export function TaskProvider({ children }) {
   )
 
   const inboxTasks = activeTasks.filter(t => !t.projectId)
+
+  // Все тэги (для подсказок), без учёта регистра
+  const allTags = [...new Map(
+    tasks.filter(t => !t.deleted).flatMap(t => t.tags || []).map(tag => [tag.toLowerCase(), tag])
+  ).values()].sort((a, b) => a.localeCompare(b, 'ru'))
 
   return (
     <TaskContext.Provider
@@ -416,6 +423,7 @@ export function TaskProvider({ children }) {
         todayTasks,
         overdueTasks,
         inboxTasks,
+        allTags,
         searchQuery,
         setSearchQuery,
         filterProjectId,

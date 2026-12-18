@@ -140,6 +140,7 @@
 .mob .d-chip { font-size: 13px; background: transparent; padding: 0; color: var(--d-muted); }
 .mob .d-chip--accent { color: var(--d-accent); }
 .mob .d-chip--danger { color: var(--d-danger); }
+.mob .d-chip--tag { color: var(--d-accent); }
 .mob .d-empty__title { font-size: 20px; }
 .mob .d-empty__hint { font-size: 13px; }
 

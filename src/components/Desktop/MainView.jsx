@@ -13,7 +13,7 @@ import ArchiveView from './ArchiveView'
 import MobilePlans from '../Mobile/MobilePlans'
 import MobileCalendar from '../Mobile/MobileCalendar'
 import {
-  VIEW_META, isInbox, isOpen, byCreated, newTaskDefaults,
+  VIEW_META, isInbox, isOpen, hasTag, byCreated, newTaskDefaults,
 } from './viewLogic'
 
 // ---- Группы задач для списочных разделов ----
@@ -59,6 +59,10 @@ function getGroups(view, tasks, activeTasks) {
         done(closed),
       ]
     }
+    case 'tag': {
+      const [open, closed] = splitDone(activeTasks.filter(t => hasTag(t, view.tag)))
+      return [{ key: 'open', tasks: open }, done(closed)]
+    }
     case 'completed': {
       // Выполненные задачи, пропущенные повторы («не выполнено»)
       // и архив задач
@@ -75,7 +79,7 @@ function getGroups(view, tasks, activeTasks) {
           tasks: tasksOnly.filter(t => t.status === 'missed')
             .sort((a, b) => (b.dueDate || '').localeCompare(a.dueDate || '')),
         },
-        { key: 'archived', title: `В архиве (${archived.length})`, tasks: archived, collapsible: true },
+        { key: 'archived', title: `Завершено (${archived.length})`, tasks: archived, collapsible: true },
       ]
     }
     case 'trash':
@@ -91,6 +95,7 @@ function getGroups(view, tasks, activeTasks) {
 
 const EMPTY_TEXT = {
   completed: 'Выполненных задач нет',
+  tag: 'С этим тэгом задач нет',
   trash: 'Корзина пуста',
 }
 
@@ -120,11 +125,11 @@ function TaskGroups({ groups, view }) {
       return (
         <>
           {task.archived ? (
-            <button className="d-icon-btn" title="Вернуть из архива" onClick={() => updateTask(task.id, { archived: false })}>
+            <button className="d-icon-btn" title="Снова начать" onClick={() => updateTask(task.id, { archived: false, status: 'todo' })}>
               <Icon name="restore" size={16} />
             </button>
           ) : (
-            <button className="d-icon-btn" title="В архив" onClick={() => updateTask(task.id, { archived: true })}>
+            <button className="d-icon-btn" title="Завершить" onClick={() => updateTask(task.id, { archived: true })}>
               <Icon name="box" size={16} />
             </button>
           )}
@@ -262,10 +267,12 @@ export default function MainView({ view, onNavigate, quickAddRef, mobile = false
   // Только что созданный раздел архива — фокус в его название
   const [focusSectionId, setFocusSectionId] = useState(null)
   const searching = searchQuery.trim() !== ''
-  const meta = VIEW_META[view.type] || VIEW_META.inbox
+  const meta = view.type === 'tag'
+    ? { label: '#' + view.tag, icon: 'tag' }
+    : VIEW_META[view.type] || VIEW_META.inbox
   const project = view.type === 'project' ? projects.find(p => p.id === view.projectId) : null
 
-  const isList = ['inbox', 'today', 'noproject', 'someday', 'project', 'completed', 'trash'].includes(view.type)
+  const isList = ['inbox', 'today', 'noproject', 'someday', 'project', 'tag', 'completed', 'trash'].includes(view.type)
   const canAdd = !searching && !['completed', 'archive', 'trash', 'settings'].includes(view.type)
 
   const groups = isList ? getGroups(view, tasks, activeTasks) : []
@@ -282,8 +289,8 @@ export default function MainView({ view, onNavigate, quickAddRef, mobile = false
     const hasClosed = groups.some(g => (g.key === 'all' || g.key === 'missed') && g.tasks.length > 0)
     if (view.type === 'completed' && hasClosed) {
       return (
-        <button className="d-btn" onClick={archiveCompleted} title="Перенести все выполненные задачи в архив">
-          <Icon name="box" size={16} /> Архивировать выполненные
+        <button className="d-btn" onClick={archiveCompleted} title="Перенести все выполненные и невыполненные задачи в «Завершено»">
+          <Icon name="box" size={16} /> Завершить выполненные
         </button>
       )
     }

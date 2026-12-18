@@ -26,6 +26,9 @@ export const VIEW_META = {
 /** Входящие: не разобранные — без проекта, без даты, не «когда-нибудь» */
 export const isInbox = t => !t.projectId && !t.dueDate && !t.someday
 
+/** Есть ли у задачи тэг (без учёта регистра) */
+export const hasTag = (t, tag) => (t.tags || []).some(x => x.toLowerCase() === String(tag).toLowerCase())
+
 /** Невыполненная (заметки всегда считаются открытыми) */
 export const isOpen = t => t.type === 'note' || (t.status !== 'done' && t.status !== 'missed')
 
@@ -43,6 +46,8 @@ export function newTaskDefaults(view) {
       return { projectId: view.projectId }
     case 'someday':
       return { someday: true }
+    case 'tag':
+      return { tags: [view.tag] }
     default:
       return {}
   }

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { useTaskContext } from '../../context/TaskContext'
+import { NavContext } from '../../context/NavContext'
 import ErrorBoundary from '../ErrorBoundary/ErrorBoundary'
 import Sidebar from './Sidebar'
 import MainView from './MainView'
@@ -58,6 +59,7 @@ export default function DesktopApp() {
   }, [setSelectedTaskId])
 
   return (
+    <NavContext.Provider value={navigate}>
     <div className={`desk ${selectedTask ? 'desk--with-panel' : ''}`}>
       <Sidebar view={view} onNavigate={navigate} />
 
@@ -73,5 +75,6 @@ export default function DesktopApp() {
         </ErrorBoundary>
       )}
     </div>
+    </NavContext.Provider>
   )
 }
