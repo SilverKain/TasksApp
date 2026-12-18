@@ -61,7 +61,7 @@ export default function MobileApp() {
   useBackClose(!!selectedTask, () => setSelectedTaskId(null))
   useBackClose(adding, () => setAdding(false))
 
-  const canAdd = !['archive', 'trash', 'settings'].includes(view.type)
+  const canAdd = !['completed', 'archive', 'trash', 'settings'].includes(view.type)
   const defaults = view.type === 'plans'
     ? { dueDate: planDay }
     : newTaskDefaults(view)

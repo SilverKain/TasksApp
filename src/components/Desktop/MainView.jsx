@@ -58,6 +58,13 @@ function getGroups(view, tasks, activeTasks) {
         done(closed),
       ]
     }
+    case 'completed':
+      // Все выполненные задачи — пока их не убрали в архив или корзину
+      return [{
+        key: 'all',
+        tasks: activeTasks.filter(t => t.type !== 'note' && t.status === 'done')
+          .sort((a, b) => (b.completedAt || b.createdAt || '').localeCompare(a.completedAt || a.createdAt || '')),
+      }]
     case 'archive':
       return [{ key: 'all', tasks: tasks.filter(t => t.archived && !t.deleted).sort(byCreatedDesc) }]
     case 'trash':
@@ -72,6 +79,7 @@ function getGroups(view, tasks, activeTasks) {
 }
 
 const EMPTY_TEXT = {
+  completed: 'Выполненных задач нет',
   archive: 'Архив пуст',
   trash: 'Корзина пуста',
 }
@@ -231,14 +239,14 @@ export default function MainView({ view, onNavigate, quickAddRef, mobile = false
   const meta = VIEW_META[view.type] || VIEW_META.inbox
   const project = view.type === 'project' ? projects.find(p => p.id === view.projectId) : null
 
-  const isList = ['inbox', 'today', 'noproject', 'someday', 'project', 'archive', 'trash'].includes(view.type)
-  const canAdd = !searching && !['archive', 'trash', 'settings'].includes(view.type)
+  const isList = ['inbox', 'today', 'noproject', 'someday', 'project', 'completed', 'archive', 'trash'].includes(view.type)
+  const canAdd = !searching && !['completed', 'archive', 'trash', 'settings'].includes(view.type)
 
   const groups = isList ? getGroups(view, tasks, activeTasks) : []
   const listEmpty = groups.every(g => g.tasks.length === 0)
 
   const headerActions = () => {
-    if (view.type === 'archive') {
+    if (view.type === 'archive' || (view.type === 'completed' && !listEmpty)) {
       return (
         <button className="d-btn" onClick={archiveCompleted} title="Перенести все выполненные задачи в архив">
           <Icon name="box" size={16} /> Архивировать выполненные

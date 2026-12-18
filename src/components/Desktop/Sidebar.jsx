@@ -174,7 +174,7 @@ export default function Sidebar({ view, onNavigate }) {
       active={view.type === item.type}
       count={counts[item.type]}
       onNavigate={onNavigate}
-      onDropTask={['plans', 'calendar', 'settings'].includes(item.type) ? null : handleDrop}
+      onDropTask={['plans', 'calendar', 'completed', 'settings'].includes(item.type) ? null : handleDrop}
     />
   )
 

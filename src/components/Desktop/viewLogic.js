@@ -11,6 +11,7 @@ export const NAV_TOP = [
 export const NAV_BOTTOM = [
   { type: 'noproject', label: 'Без проекта', icon: 'noproject' },
   { type: 'someday', label: 'Когда-нибудь', icon: 'someday' },
+  { type: 'completed', label: 'Выполнено', icon: 'checkSquare' },
   { type: 'archive', label: 'Архив', icon: 'archive' },
   { type: 'trash', label: 'Корзина', icon: 'trash' },
 ]

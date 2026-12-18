@@ -160,6 +160,10 @@ export function TaskProvider({ children }) {
   }, [uid, setSelectedTaskId])
 
   const updateTask = useCallback((id, changes) => {
+    // Запоминаем, когда задачу выполнили — для раздела «Выполнено»
+    if ('status' in changes && !('completedAt' in changes)) {
+      changes = { ...changes, completedAt: changes.status === 'done' ? new Date().toISOString() : null }
+    }
     setTasks(prev => prev.map(t => (t.id === id ? { ...t, ...changes } : t)))
     if (!uid) return
 
