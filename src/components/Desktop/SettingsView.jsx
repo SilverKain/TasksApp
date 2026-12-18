@@ -8,7 +8,7 @@ import { saveJSONFile, openJSONFile } from '../../utils/folderService'
 import Icon from './Icons'
 
 export default function SettingsView() {
-  const { tasks, projects, flushPending } = useTaskContext()
+  const { tasks, projects, archiveSections, flushPending } = useTaskContext()
   const { currentUser } = useAuth()
   const { theme, toggleTheme } = useTheme()
   const fileRef = useRef(null)
@@ -18,7 +18,7 @@ export default function SettingsView() {
 
   const handleExport = async () => {
     flushPending()
-    const data = { tasks, projects, exportedAt: new Date().toISOString() }
+    const data = { tasks, projects, archiveSections, exportedAt: new Date().toISOString() }
     const fileName = `tasks-app-backup-${new Date().toISOString().slice(0, 10)}.json`
     try {
       await saveJSONFile(JSON.stringify(data, null, 2), fileName)

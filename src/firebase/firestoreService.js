@@ -12,6 +12,8 @@ const tasksCol  = (uid) => collection(db, 'users', uid, 'tasks')
 const projsCol  = (uid) => collection(db, 'users', uid, 'projects')
 const taskDoc   = (uid, id) => doc(db, 'users', uid, 'tasks', id)
 const projectDoc = (uid, id) => doc(db, 'users', uid, 'projects', id)
+const sectionsCol = (uid) => collection(db, 'users', uid, 'archiveSections')
+const sectionDoc = (uid, id) => doc(db, 'users', uid, 'archiveSections', id)
 
 /**
  * Подписка на задачи пользователя в реальном времени.
@@ -68,6 +70,28 @@ export function deleteProjectDoc(uid, projectId) {
     .catch(logError('удаление проекта'))
 }
 
+/** Подписка на разделы архива */
+export function subscribeArchiveSections(uid, callback, onError) {
+  return onSnapshot(sectionsCol(uid), (snap) => {
+    callback(snap.docs.map(d => ({ ...d.data(), id: d.id })))
+  }, (err) => {
+    console.error('subscribeArchiveSections error:', err)
+    onError && onError(err)
+  })
+}
+
+/** Создать / обновить раздел архива */
+export function upsertArchiveSection(uid, id, fields) {
+  return setDoc(sectionDoc(uid, id), fields, { merge: true })
+    .catch(logError('запись раздела архива'))
+}
+
+/** Удалить раздел архива */
+export function deleteArchiveSectionDoc(uid, id) {
+  return deleteDoc(sectionDoc(uid, id))
+    .catch(logError('удаление раздела архива'))
+}
+
 /**
  * Импорт из уже распарсенного объекта { tasks, projects }.
  * Существующие записи с теми же id перезаписываются,
@@ -80,6 +104,8 @@ export async function importFromData(uid, data) {
   const ops = [
     ...data.tasks.map(t => [taskDoc(uid, t.id), t]),
     ...data.projects.map(p => [projectDoc(uid, p.id), p]),
+    ...(Array.isArray(data.archiveSections) ? data.archiveSections : [])
+      .map(s => [sectionDoc(uid, s.id), s]),
   ]
   // В одном батче Firestore — не больше 500 операций
   for (let i = 0; i < ops.length; i += 450) {

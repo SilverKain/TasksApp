@@ -31,7 +31,7 @@ const AutoText = React.forwardRef(function AutoText({ value, className = '', ...
 
 export default function TaskPanel({ task, mobile = false }) {
   const {
-    projects, updateTask, deleteTask, restoreTask, deleteTaskForever,
+    projects, archiveSections, updateTask, deleteTask, restoreTask, deleteTaskForever,
     setSelectedTaskId, newTaskId, setNewTaskId, toggleTaskDone,
   } = useTaskContext()
   const [newLink, setNewLink] = useState('')
@@ -144,7 +144,7 @@ export default function TaskPanel({ task, mobile = false }) {
       {task.archived && !task.deleted && (
         <div className="d-banner">
           <span>В архиве</span>
-          <button className="d-btn d-btn--sm" onClick={() => set({ archived: false })}>
+          <button className="d-btn d-btn--sm" onClick={() => set({ archived: false, archiveSectionId: null })}>
             <Icon name="restore" size={14} /> Вернуть из архива
           </button>
         </div>
@@ -184,6 +184,24 @@ export default function TaskPanel({ task, mobile = false }) {
                     <Icon name="x" size={14} />
                   </button>
                 )}
+              </div>
+            </>
+          )}
+
+          {isNote && task.archived && (
+            <>
+              <span className="d-props__label"><Icon name="archive" size={16} /> Раздел</span>
+              <div className="d-props__value">
+                <select
+                  className="d-input"
+                  value={archiveSections.some(s => s.id === task.archiveSectionId) ? task.archiveSectionId : ''}
+                  onChange={e => set({ archiveSectionId: e.target.value || null })}
+                >
+                  <option value="">Без раздела</option>
+                  {[...archiveSections]
+                    .sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''))
+                    .map(s => <option key={s.id} value={s.id}>{s.title || 'Новый раздел'}</option>)}
+                </select>
               </div>
             </>
           )}

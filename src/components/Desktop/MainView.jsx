@@ -9,10 +9,11 @@ import QuickAdd from './QuickAdd'
 import PlansView from './PlansView'
 import CalendarView from './CalendarView'
 import SettingsView from './SettingsView'
+import ArchiveView from './ArchiveView'
 import MobilePlans from '../Mobile/MobilePlans'
 import MobileCalendar from '../Mobile/MobileCalendar'
 import {
-  VIEW_META, isInbox, isOpen, byCreated, byCreatedDesc, newTaskDefaults,
+  VIEW_META, isInbox, isOpen, byCreated, newTaskDefaults,
 } from './viewLogic'
 
 // ---- Группы задач для списочных разделов ----
@@ -59,11 +60,12 @@ function getGroups(view, tasks, activeTasks) {
       ]
     }
     case 'completed': {
-      // Все выполненные задачи — пока их не убрали в архив или корзину,
-      // и пропущенные повторы («не выполнено»)
+      // Выполненные задачи, пропущенные повторы («не выполнено»)
+      // и архив задач
       const recent = (a, b) => (b.completedAt || b.dueDate || b.createdAt || '')
         .localeCompare(a.completedAt || a.dueDate || a.createdAt || '')
       const tasksOnly = activeTasks.filter(t => t.type !== 'note')
+      const archived = tasks.filter(t => t.archived && !t.deleted && t.type !== 'note').sort(recent)
       return [
         { key: 'all', tasks: tasksOnly.filter(t => t.status === 'done').sort(recent) },
         {
@@ -73,10 +75,9 @@ function getGroups(view, tasks, activeTasks) {
           tasks: tasksOnly.filter(t => t.status === 'missed')
             .sort((a, b) => (b.dueDate || '').localeCompare(a.dueDate || '')),
         },
+        { key: 'archived', title: `В архиве (${archived.length})`, tasks: archived, collapsible: true },
       ]
     }
-    case 'archive':
-      return [{ key: 'all', tasks: tasks.filter(t => t.archived && !t.deleted).sort(byCreatedDesc) }]
     case 'trash':
       return [{
         key: 'all',
@@ -90,13 +91,12 @@ function getGroups(view, tasks, activeTasks) {
 
 const EMPTY_TEXT = {
   completed: 'Выполненных задач нет',
-  archive: 'Архив пуст',
   trash: 'Корзина пуста',
 }
 
 function TaskGroups({ groups, view }) {
-  const [openDone, setOpenDone] = useState(false)
-  const { restoreTask, deleteTaskForever, updateTask } = useTaskContext()
+  const [openGroups, setOpenGroups] = useState({}) // раскрытые свёрнутые группы
+  const { restoreTask, deleteTaskForever, updateTask, deleteTask } = useTaskContext()
   const showProject = !['project'].includes(view.type)
 
   const rowActions = (task) => {
@@ -116,24 +116,36 @@ function TaskGroups({ groups, view }) {
         </>
       )
     }
-    if (view.type === 'archive') {
+    if (view.type === 'completed') {
       return (
-        <button className="d-icon-btn" title="Вернуть из архива" onClick={() => updateTask(task.id, { archived: false })}>
-          <Icon name="restore" size={16} />
-        </button>
+        <>
+          {task.archived ? (
+            <button className="d-icon-btn" title="Вернуть из архива" onClick={() => updateTask(task.id, { archived: false })}>
+              <Icon name="restore" size={16} />
+            </button>
+          ) : (
+            <button className="d-icon-btn" title="В архив" onClick={() => updateTask(task.id, { archived: true })}>
+              <Icon name="box" size={16} />
+            </button>
+          )}
+          <button className="d-icon-btn d-icon-btn--danger" title="В корзину" onClick={() => deleteTask(task.id)}>
+            <Icon name="trash" size={16} />
+          </button>
+        </>
       )
     }
     return null
   }
 
   return groups.filter(g => g.tasks.length > 0).map(g => {
-    const hidden = g.collapsible && !openDone
+    const open = !!openGroups[g.key]
+    const hidden = g.collapsible && !open
     return (
       <section key={g.key} className="d-group">
         {g.title && (
           g.collapsible ? (
-            <button className="d-group__title d-group__title--btn" onClick={() => setOpenDone(v => !v)}>
-              <Icon name={openDone ? 'down' : 'right'} size={14} /> {g.title}
+            <button className="d-group__title d-group__title--btn" onClick={() => setOpenGroups(s => ({ ...s, [g.key]: !open }))}>
+              <Icon name={open ? 'down' : 'right'} size={14} /> {g.title}
             </button>
           ) : (
             <div className={`d-group__title ${g.tone ? `d-group__title--${g.tone}` : ''}`}>{g.title}</div>
@@ -244,19 +256,31 @@ function SearchBox() {
 }
 
 export default function MainView({ view, onNavigate, quickAddRef, mobile = false, planDay, onPlanDayChange }) {
-  const { tasks, activeTasks, projects, filteredTasks, searchQuery, archiveCompleted, emptyTrash } = useTaskContext()
+  const {
+    tasks, activeTasks, projects, filteredTasks, searchQuery, archiveCompleted, emptyTrash, addArchiveSection,
+  } = useTaskContext()
+  // Только что созданный раздел архива — фокус в его название
+  const [focusSectionId, setFocusSectionId] = useState(null)
   const searching = searchQuery.trim() !== ''
   const meta = VIEW_META[view.type] || VIEW_META.inbox
   const project = view.type === 'project' ? projects.find(p => p.id === view.projectId) : null
 
-  const isList = ['inbox', 'today', 'noproject', 'someday', 'project', 'completed', 'archive', 'trash'].includes(view.type)
+  const isList = ['inbox', 'today', 'noproject', 'someday', 'project', 'completed', 'trash'].includes(view.type)
   const canAdd = !searching && !['completed', 'archive', 'trash', 'settings'].includes(view.type)
 
   const groups = isList ? getGroups(view, tasks, activeTasks) : []
   const listEmpty = groups.every(g => g.tasks.length === 0)
 
   const headerActions = () => {
-    if (view.type === 'archive' || (view.type === 'completed' && !listEmpty)) {
+    if (view.type === 'archive') {
+      return (
+        <button className="d-btn" onClick={() => setFocusSectionId(addArchiveSection({}).id)}>
+          <Icon name="plus" size={16} /> Новый раздел
+        </button>
+      )
+    }
+    const hasClosed = groups.some(g => (g.key === 'all' || g.key === 'missed') && g.tasks.length > 0)
+    if (view.type === 'completed' && hasClosed) {
       return (
         <button className="d-btn" onClick={archiveCompleted} title="Перенести все выполненные задачи в архив">
           <Icon name="box" size={16} /> Архивировать выполненные
@@ -292,6 +316,8 @@ export default function MainView({ view, onNavigate, quickAddRef, mobile = false
     body = mobile ? <MobileCalendar /> : <CalendarView />
   } else if (view.type === 'settings') {
     body = <SettingsView />
+  } else if (view.type === 'archive') {
+    body = <ArchiveView focusSectionId={focusSectionId} onFocused={() => setFocusSectionId(null)} />
   } else if (listEmpty) {
     body = (
       <div className="d-empty">

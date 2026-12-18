@@ -7,6 +7,9 @@ import {
   deleteTaskDoc,
   upsertProject,
   deleteProjectDoc,
+  subscribeArchiveSections,
+  upsertArchiveSection,
+  deleteArchiveSectionDoc,
 } from '../firebase/firestoreService'
 import { localToday, dateToLocalString } from '../utils/dateUtils'
 import { normalizeTask, normalizeProject } from '../utils/normalize'
@@ -24,6 +27,7 @@ export function TaskProvider({ children }) {
 
   const [tasks, setTasks] = useState([])
   const [projects, setProjects] = useState([])
+  const [archiveSections, setArchiveSections] = useState([])
   const [syncLoading, setSyncLoading] = useState(true)
   const [selectedTaskId, setSelectedTaskIdRaw] = useState(null)
   const [selectedProjectId, setSelectedProjectIdRaw] = useState(null)
@@ -140,10 +144,15 @@ export function TaskProvider({ children }) {
       checkReady()
     }, handleError)
 
+    const unsubSections = subscribeArchiveSections(uid, (list) => {
+      setArchiveSections(list.map(s => ({ ...s, title: typeof s.title === 'string' ? s.title : '' })))
+    })
+
     return () => {
       clearTimeout(timeout)
       unsubTasks()
       unsubProjects()
+      unsubSections()
     }
   }, [uid])
 
@@ -334,6 +343,31 @@ export function TaskProvider({ children }) {
     }
   }, [uid])
 
+  // ---- Разделы архива (для заметок) ----
+
+  const addArchiveSection = useCallback((data) => {
+    const section = { id: crypto.randomUUID(), title: '', createdAt: new Date().toISOString(), ...data }
+    setArchiveSections(prev => [...prev, section])
+    if (uid) upsertArchiveSection(uid, section.id, section)
+    return section
+  }, [uid])
+
+  const updateArchiveSection = useCallback((id, changes) => {
+    setArchiveSections(prev => prev.map(s => (s.id === id ? { ...s, ...changes } : s)))
+    if (uid) upsertArchiveSection(uid, id, changes)
+  }, [uid])
+
+  // Заметки удалённого раздела остаются в архиве «Без раздела»
+  const deleteArchiveSection = useCallback((id) => {
+    const orphanIds = tasksRef.current.filter(t => t.archiveSectionId === id).map(t => t.id)
+    setArchiveSections(prev => prev.filter(s => s.id !== id))
+    setTasks(prev => prev.map(t => (t.archiveSectionId === id ? { ...t, archiveSectionId: null } : t)))
+    if (uid) {
+      orphanIds.forEach(tid => upsertTask(uid, tid, { archiveSectionId: null }))
+      deleteArchiveSectionDoc(uid, id)
+    }
+  }, [uid])
+
   // ---- Computed ----
 
   const selectedTask = tasks.find(t => t.id === selectedTaskId) || null
@@ -398,6 +432,10 @@ export function TaskProvider({ children }) {
         addProject,
         updateProject,
         deleteProject,
+        archiveSections,
+        addArchiveSection,
+        updateArchiveSection,
+        deleteArchiveSection,
       }}
     >
       {children}
