@@ -738,6 +738,9 @@
   display: flex;
   flex-direction: column;
 }
+/* Колонка с прокруткой: элементы не сжимаются, иначе высокий текст
+   вылезает на соседние блоки — карточка просто прокручивается */
+.d-panel__body > * { flex-shrink: 0; }
 
 :is(.desk, .mob) .d-autotext {
   width: 100%;
