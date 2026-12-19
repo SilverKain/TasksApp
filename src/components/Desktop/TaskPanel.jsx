@@ -8,6 +8,7 @@ import { CheckBox, TagChip } from './TaskRow'
 import { cleanTag } from '../../utils/normalize'
 import { addDays, dayStr, parseDay, shortDate } from './viewLogic'
 import { REPEAT_TYPES, WEEK, alignDueDate } from '../../utils/repeat'
+import useBackClose from '../Mobile/useBackClose'
 
 const STATUSES = [
   { value: 'todo', label: 'Ждёт' },
@@ -76,11 +77,61 @@ const AutoText = React.forwardRef(function AutoText({ value, className = '', ...
   useLayoutEffect(() => {
     const t = el.current
     if (!t) return
-    t.style.height = 'auto'
-    t.style.height = t.scrollHeight + 'px'
+    const fit = () => {
+      t.style.height = 'auto'
+      t.style.height = t.scrollHeight + 'px'
+    }
+    fit()
+    // Ширина могла смениться (открытие панели, поворот экрана) —
+    // тогда меняется и число строк
+    let width = t.clientWidth
+    const ro = new ResizeObserver(() => {
+      if (t.clientWidth !== width) { width = t.clientWidth; fit() }
+    })
+    ro.observe(t)
+    return () => ro.disconnect()
   }, [value, el])
   return <textarea ref={el} rows={1} value={value} className={`d-autotext ${className}`} {...props} />
 })
+
+/**
+ * Телефон: описание и заметки показываются целиком, а по нажатию
+ * открывается окно со всем текстом — там его удобно читать и править.
+ */
+function MobileTextField({ label, value, placeholder, readOnly, onChange, notes = false }) {
+  const [open, setOpen] = useState(false)
+  useBackClose(open, () => setOpen(false))
+  return (
+    <>
+      <div
+        className={`m-textprev ${notes ? 'm-textprev--notes' : ''}`}
+        role="button"
+        tabIndex={0}
+        onClick={() => setOpen(true)}
+      >
+        {value || <span className="d-muted">{placeholder}</span>}
+      </div>
+      {open && (
+        <div className="m-textsheet-backdrop" onClick={e => e.target === e.currentTarget && setOpen(false)}>
+          <div className="m-textsheet">
+            <div className="m-textsheet__head">
+              <span className="m-textsheet__title">{label}</span>
+              <button className="d-btn d-btn--sm" onClick={() => setOpen(false)}>Готово</button>
+            </div>
+            <textarea
+              autoFocus={!readOnly && !value}
+              className="m-textsheet__input"
+              value={value}
+              placeholder={placeholder}
+              readOnly={readOnly}
+              onChange={e => onChange(e.target.value)}
+            />
+          </div>
+        </div>
+      )}
+    </>
+  )
+}
 
 export default function TaskPanel({ task, mobile = false }) {
   const {
@@ -380,14 +431,24 @@ export default function TaskPanel({ task, mobile = false }) {
         </div>
 
         <label className="d-field__label">Описание</label>
-        <AutoText
-          ref={descRef}
-          className="d-field"
-          value={task.description}
-          placeholder="Добавьте описание…"
-          readOnly={task.locked}
-          onChange={e => set({ description: e.target.value })}
-        />
+        {mobile ? (
+          <MobileTextField
+            label="Описание"
+            value={task.description}
+            placeholder="Добавьте описание…"
+            readOnly={task.locked}
+            onChange={v => set({ description: v })}
+          />
+        ) : (
+          <AutoText
+            ref={descRef}
+            className="d-field"
+            value={task.description}
+            placeholder="Добавьте описание…"
+            readOnly={task.locked}
+            onChange={e => set({ description: e.target.value })}
+          />
+        )}
 
         <label className="d-field__label">Ссылки</label>
         <div className="d-links">
@@ -416,13 +477,24 @@ export default function TaskPanel({ task, mobile = false }) {
         </div>
 
         <label className="d-field__label">Заметки</label>
-        <AutoText
-          className="d-field d-field--notes"
-          value={task.notes}
-          placeholder="Заметки…"
-          readOnly={task.locked}
-          onChange={e => set({ notes: e.target.value })}
-        />
+        {mobile ? (
+          <MobileTextField
+            notes
+            label="Заметки"
+            value={task.notes}
+            placeholder="Заметки…"
+            readOnly={task.locked}
+            onChange={v => set({ notes: v })}
+          />
+        ) : (
+          <AutoText
+            className="d-field d-field--notes"
+            value={task.notes}
+            placeholder="Заметки…"
+            readOnly={task.locked}
+            onChange={e => set({ notes: e.target.value })}
+          />
+        )}
 
         <div className="d-panel__footer d-muted">
           {task.createdAt && <>Создано {formatDate(task.createdAt)}</>}

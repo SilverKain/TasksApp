@@ -427,3 +427,63 @@
 .mob .d-stats { grid-template-columns: repeat(2, 1fr); }
 .mob .d-account { flex-wrap: wrap; }
 .mob .d-setting { flex-wrap: wrap; gap: 10px; }
+
+/* ---------- Описание и заметки в карточке (телефон) ---------- */
+
+/* Текст целиком, со всеми строками */
+.m-textprev {
+  min-height: 40px;
+  padding: 8px 10px;
+  margin: 0 -10px;
+  border-radius: 8px;
+  font-size: 16px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.m-textprev:active { background: var(--d-hover); }
+.m-textprev--notes { min-height: 80px; }
+
+/* Окно с полным текстом */
+.m-textsheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: flex-start;
+  padding: calc(12px + env(safe-area-inset-top)) 10px 12px;
+  background: rgba(0, 0, 0, 0.45);
+}
+.m-textsheet {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 75dvh;
+  max-height: calc(100dvh - 24px);
+  border-radius: 14px;
+  background: var(--d-panel);
+  box-shadow: var(--d-shadow);
+  overflow: hidden;
+}
+.m-textsheet__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 10px 16px;
+  border-bottom: 1px solid var(--d-border);
+}
+.m-textsheet__title { flex: 1; font-weight: 600; font-size: 16px; }
+.mob .m-textsheet__input {
+  flex: 1;
+  width: 100%;
+  padding: 14px 16px;
+  border: none;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--d-text);
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.45;
+}

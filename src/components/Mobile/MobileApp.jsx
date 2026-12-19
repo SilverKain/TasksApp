@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react'
+import React, { useState, useCallback } from 'react'
 import { useTaskContext } from '../../context/TaskContext'
 import { NavContext } from '../../context/NavContext'
 import ErrorBoundary from '../ErrorBoundary/ErrorBoundary'
@@ -9,6 +9,7 @@ import { newTaskDefaults } from '../Desktop/viewLogic'
 import { localToday } from '../../utils/dateUtils'
 import MobileMenu from './MobileMenu'
 import AddSheet from './AddSheet'
+import useBackClose from './useBackClose'
 import '../Desktop/desktop.css'
 import './mobile.css'
 
@@ -22,23 +23,6 @@ function loadView() {
   return { type: 'today' }
 }
 
-/**
- * Системная кнопка «Назад» на телефоне закрывает открытый слой
- * (карточку задачи, меню, окно добавления), а не уходит с сайта.
- */
-function useBackClose(open, close) {
-  useEffect(() => {
-    if (!open) return
-    history.pushState({ layer: true }, '')
-    let popped = false
-    const onPop = () => { popped = true; close() }
-    window.addEventListener('popstate', onPop)
-    return () => {
-      window.removeEventListener('popstate', onPop)
-      if (!popped && history.state?.layer) history.back()
-    }
-  }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
-}
 
 export default function MobileApp() {
   const { selectedTask, setSelectedTaskId, projects, setSearchQuery } = useTaskContext()
