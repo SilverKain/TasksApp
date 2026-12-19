@@ -1,3 +1,5 @@
+import { sortByOrder } from './order'
+
 /**
  * Возвращает массив проектов от корня до указанного id,
  * например: [{ id: 'p1', title: 'Работа' }, { id: 'p1-2', title: 'Разработка' }]
@@ -35,4 +37,20 @@ export function getProjectOptions(allProjects) {
       label: getProjectPathString(p.id, allProjects) || 'Новый проект',
     }))
     .sort((a, b) => a.label.localeCompare(b.label))
+}
+
+/** id родителя с учётом удалённых родителей (такой проект считается корневым) */
+export function effectiveParentId(project, allProjects) {
+  const pid = project.parentId
+  return pid && allProjects.some(p => p.id === pid) ? pid : null
+}
+
+/** Дочерние проекты (parentId = null — корневые) в ручном порядке */
+export function projectChildren(allProjects, parentId) {
+  return sortByOrder(allProjects.filter(p => effectiveParentId(p, allProjects) === (parentId || null)))
+}
+
+/** Лежит ли проект id внутри ancestorId (или совпадает с ним) */
+export function isInsideProject(id, ancestorId, allProjects) {
+  return getProjectPath(id, allProjects).some(p => p.id === ancestorId)
 }

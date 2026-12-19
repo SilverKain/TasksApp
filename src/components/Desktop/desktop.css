@@ -75,6 +75,7 @@
 }
 .d-icon-btn:hover,
 .d-icon-btn--active { background: var(--d-hover); color: var(--d-text); }
+.d-icon-btn--on { color: var(--d-accent); }
 .d-icon-btn--danger:hover { color: var(--d-danger); background: var(--d-danger-soft); }
 .d-icon-btn--sm { width: 24px; height: 24px; border-radius: 6px; }
 
@@ -155,6 +156,8 @@
 }
 .d-menu__item:hover { background: var(--d-hover); }
 .d-menu__item--danger { color: var(--d-danger); }
+.d-menu__item--checked { color: var(--d-accent); font-weight: 500; }
+.d-menu__check { margin-left: auto; }
 .d-menu__divider { height: 1px; margin: 5px 4px; background: var(--d-border); }
 
 /* ---------- Боковое меню ---------- */
@@ -227,6 +230,8 @@
 .side-item--active,
 .side-item--active:hover { background: var(--d-active); }
 .side-item--drop { background: var(--d-accent-soft); outline: 1px dashed var(--d-accent); }
+.side-item--drop-before { box-shadow: inset 0 2px 0 var(--d-accent); }
+.side-item--drop-after { box-shadow: inset 0 -2px 0 var(--d-accent); }
 .side-item--muted { color: var(--d-muted); font-size: 13px; }
 .side-item__icon { color: var(--d-accent); }
 .side-item--muted .side-item__icon { color: var(--d-muted); }
@@ -416,6 +421,8 @@
 .d-row--selected,
 .d-row--selected:hover { background: var(--d-active); border-bottom-color: transparent; }
 .d-row:active { cursor: grabbing; }
+.d-row--drop-before { box-shadow: inset 0 2px 0 var(--d-accent); }
+.d-row--drop-after { box-shadow: inset 0 -2px 0 var(--d-accent); }
 .d-row--done .d-row__title { color: var(--d-muted); text-decoration: line-through; }
 .d-row--missed .d-row__title { color: var(--d-muted); }
 .d-row__note { color: var(--d-muted); display: inline-flex; width: 20px; justify-content: center; }

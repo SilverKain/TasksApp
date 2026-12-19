@@ -3,7 +3,12 @@ import { useTaskContext } from '../../context/TaskContext'
 import { useAuth } from '../../context/AuthContext'
 import Icon from './Icons'
 import Menu from './Menu'
-import { NAV_TOP, NAV_BOTTOM, isInbox, isOpen, dropChanges, useTaskDrop } from './viewLogic'
+import {
+  NAV_TOP, NAV_BOTTOM, isInbox, isOpen, dropChanges, useTaskDrop,
+  startDrag, endDrag, useReorderDrop, mergeDropProps,
+} from './viewLogic'
+import { projectChildren, effectiveParentId, isInsideProject } from '../../utils/projectUtils'
+import { moveInList } from '../../utils/order'
 import { localToday } from '../../utils/dateUtils'
 
 const COLLAPSED_KEY = 'tasks_app_collapsed_projects'
@@ -27,13 +32,26 @@ function NavItem({ item, active, count, onNavigate, onDropTask }) {
   )
 }
 
-function ProjectItem({ project, depth, view, onNavigate, collapsed, toggleCollapsed, openCount }) {
-  const { projects, updateProject, deleteProject, addProject, addTask, updateTask } = useTaskContext()
+function ProjectItem({ project, depth, index, siblingCount, view, onNavigate, collapsed, toggleCollapsed, openCount }) {
+  const {
+    projects, updateProject, deleteProject, addProject, addTask, updateTask, reorderProjects, moveProject,
+  } = useTaskContext()
   const [editing, setEditing] = useState(project.title === '')
   const [title, setTitle] = useState(project.title)
-  const [over, dropProps] = useTaskDrop(id => updateTask(id, { projectId: project.id }))
+  const [over, taskDropProps] = useTaskDrop(id => updateTask(id, { projectId: project.id }))
+  // Перетаскивание проекта: встаёт выше или ниже этого, на тот же уровень
+  const [dropPos, projectDropProps] = useReorderDrop(
+    'project',
+    id => !isInsideProject(project.id, id, projects),
+    (id, after) => {
+      const parentId = effectiveParentId(project, projects)
+      const ids = moveInList(projectChildren(projects, parentId).map(p => p.id), id, project.id, after)
+      if (ids) reorderProjects(ids, { id, parentId })
+    },
+  )
+  const dropProps = mergeDropProps(taskDropProps, projectDropProps)
 
-  const children = projects.filter(p => p.parentId === project.id)
+  const children = projectChildren(projects, project.id)
   const isCollapsed = collapsed.has(project.id)
   const active = view.type === 'project' && view.projectId === project.id
 
@@ -61,8 +79,11 @@ function ProjectItem({ project, depth, view, onNavigate, collapsed, toggleCollap
   return (
     <>
       <div
-        className={`side-item side-project ${active ? 'side-item--active' : ''} ${over ? 'side-item--drop' : ''}`}
+        className={`side-item side-project ${active ? 'side-item--active' : ''} ${over ? 'side-item--drop' : ''} ${dropPos ? `side-item--drop-${dropPos}` : ''}`}
         style={{ paddingLeft: 10 + depth * 16 }}
+        draggable={!editing}
+        onDragStart={e => startDrag(e, 'project', project.id)}
+        onDragEnd={endDrag}
         onClick={() => !editing && onNavigate({ type: 'project', projectId: project.id })}
         onDoubleClick={startEdit}
         {...dropProps}
@@ -102,6 +123,8 @@ function ProjectItem({ project, depth, view, onNavigate, collapsed, toggleCollap
                 { label: 'Новая заметка', icon: 'note', onClick: () => addTask({ projectId: project.id, type: 'note' }) },
                 { label: 'Подпроект', icon: 'folder', onClick: addChild },
                 'divider',
+                ...(index > 0 ? [{ label: 'Переместить выше', icon: 'arrowUp', onClick: () => moveProject(project.id, -1) }] : []),
+                ...(index < siblingCount - 1 ? [{ label: 'Переместить ниже', icon: 'arrowDown', onClick: () => moveProject(project.id, 1) }] : []),
                 { label: 'Переименовать', icon: 'edit', onClick: startEdit },
                 { label: 'Удалить проект', icon: 'trash', danger: true, onClick: handleDelete },
               ]}
@@ -109,11 +132,13 @@ function ProjectItem({ project, depth, view, onNavigate, collapsed, toggleCollap
           </>
         )}
       </div>
-      {!isCollapsed && children.map(child => (
+      {!isCollapsed && children.map((child, i) => (
         <ProjectItem
           key={child.id}
           project={child}
           depth={depth + 1}
+          index={i}
+          siblingCount={children.length}
           view={view}
           onNavigate={onNavigate}
           collapsed={collapsed}
@@ -156,9 +181,7 @@ export default function Sidebar({ view, onNavigate }) {
     if (changes) updateTask(taskId, changes)
   }
 
-  const projectIds = new Set(projects.map(p => p.id))
-  const rootProjects = projects
-    .filter(p => !p.parentId || !projectIds.has(p.parentId))
+  const rootProjects = projectChildren(projects, null)
 
   const name = currentUser?.displayName || currentUser?.email?.split('@')[0] || ''
 
@@ -188,11 +211,13 @@ export default function Sidebar({ view, onNavigate }) {
       <div className="side__group">{NAV_TOP.map(renderItem)}</div>
 
       <div className="side__projects">
-        {rootProjects.map(p => (
+        {rootProjects.map((p, i) => (
           <ProjectItem
             key={p.id}
             project={p}
             depth={0}
+            index={i}
+            siblingCount={rootProjects.length}
             view={view}
             onNavigate={onNavigate}
             collapsed={collapsed}

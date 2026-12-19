@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { localToday, dateToLocalString } from '../../utils/dateUtils'
+import { byOrder } from '../../utils/order'
 
 export const NAV_TOP = [
   { type: 'inbox', label: 'Входящие', icon: 'inbox' },
@@ -70,9 +71,130 @@ export function dropChanges(target) {
 
 const DRAG_TYPE = 'taskid'
 
-export function startTaskDrag(e, taskId) {
-  e.dataTransfer.setData(DRAG_TYPE, taskId)
+const DRAG_TYPES = { task: DRAG_TYPE, project: 'projectid' }
+
+// Что сейчас перетаскивают: во время dragover данные dataTransfer
+// недоступны, а для сортировки нужно знать id заранее
+let dragItem = null // { kind: 'task' | 'project', id }
+
+export function startDrag(e, kind, id) {
+  dragItem = { kind, id }
+  e.dataTransfer.setData(DRAG_TYPES[kind], id)
   e.dataTransfer.effectAllowed = 'move'
+}
+
+export function endDrag() { dragItem = null }
+
+export function startTaskDrag(e, taskId) { startDrag(e, 'task', taskId) }
+
+/**
+ * Сброс для сортировки: подсветка линией сверху/снизу элемента.
+ * accepts(id) — можно ли сюда положить; onDrop(id, after).
+ * Возвращает ['before' | 'after' | null, props].
+ */
+export function useReorderDrop(kind, accepts, onDrop) {
+  const [pos, setPos] = useState(null)
+  const fits = () => dragItem && dragItem.kind === kind && accepts(dragItem.id)
+  const props = {
+    onDragOver: (e) => {
+      if (!fits()) return
+      e.preventDefault()
+      e.dataTransfer.dropEffect = 'move'
+      const r = e.currentTarget.getBoundingClientRect()
+      const p = e.clientY > r.top + r.height / 2 ? 'after' : 'before'
+      if (p !== pos) setPos(p)
+    },
+    onDragLeave: (e) => {
+      if (e.currentTarget.contains(e.relatedTarget)) return
+      setPos(null)
+    },
+    onDrop: (e) => {
+      const p = pos
+      setPos(null)
+      if (!p || !fits()) return
+      e.preventDefault()
+      const id = dragItem.id
+      dragItem = null
+      onDrop(id, p === 'after')
+    },
+  }
+  return [pos, props]
+}
+
+/** Объединить обработчики drag & drop двух хуков */
+export function mergeDropProps(a, b) {
+  const both = name => e => { a[name](e); b[name](e) }
+  return { onDragOver: both('onDragOver'), onDragLeave: both('onDragLeave'), onDrop: both('onDrop') }
+}
+
+// ---- Сортировка списков задач ----
+
+export const SORT_MODES = [
+  { id: 'manual', label: 'Произвольно' },
+  { id: 'date', label: 'По дате' },
+  { id: 'tags', label: 'По тэгам' },
+]
+
+/** Разделы, где можно выбрать сортировку */
+export const SORTABLE_VIEWS = ['inbox', 'today', 'noproject', 'someday', 'project', 'tag']
+
+const SORT_KEY = 'tasks_app_sort'
+
+const sortKey = view => view.type === 'project' ? 'project:' + view.projectId
+  : view.type === 'tag' ? 'tag:' + String(view.tag).toLowerCase()
+  : view.type
+
+function loadSorts() {
+  try { return JSON.parse(localStorage.getItem(SORT_KEY)) || {} } catch { return {} }
+}
+
+/** Сортировка раздела (своя у каждого раздела, проекта и тэга) */
+export function useSortMode(view) {
+  const [sorts, setSorts] = useState(loadSorts)
+  const key = sortKey(view)
+  const mode = SORT_MODES.some(m => m.id === sorts[key]) ? sorts[key] : 'manual'
+  const setMode = (m) => {
+    const next = { ...loadSorts(), [key]: m }
+    if (m === 'manual') delete next[key]
+    localStorage.setItem(SORT_KEY, JSON.stringify(next))
+    setSorts(next)
+  }
+  return [mode, setMode]
+}
+
+/** Первый по алфавиту тэг задачи (кроме exclude) */
+export function firstTag(t, exclude) {
+  const ex = exclude ? String(exclude).toLowerCase() : null
+  return (t.tags || [])
+    .filter(x => x.toLowerCase() !== ex)
+    .sort((a, b) => a.localeCompare(b, 'ru', { sensitivity: 'base' }))[0] || null
+}
+
+/** Сравнение задач для выбранной сортировки */
+export function sortComparator(mode, view) {
+  if (mode === 'date') {
+    return (a, b) => {
+      if (a.dueDate !== b.dueDate) {
+        if (!a.dueDate) return 1
+        if (!b.dueDate) return -1
+        return a.dueDate.localeCompare(b.dueDate)
+      }
+      return byOrder(a, b)
+    }
+  }
+  if (mode === 'tags') {
+    const exclude = view.type === 'tag' ? view.tag : null
+    return (a, b) => {
+      const ta = firstTag(a, exclude), tb = firstTag(b, exclude)
+      if ((ta || '').toLowerCase() !== (tb || '').toLowerCase()) {
+        if (!ta) return 1
+        if (!tb) return -1
+        return ta.localeCompare(tb, 'ru', { sensitivity: 'base' })
+      }
+      return byOrder(a, b)
+    }
+  }
+  return byOrder
 }
 
 /** Подсветка и обработка сброса задачи на элемент */

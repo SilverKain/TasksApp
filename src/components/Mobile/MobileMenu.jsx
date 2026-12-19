@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext'
 import { localToday } from '../../utils/dateUtils'
 import Icon from '../Desktop/Icons'
 import TaskRow from '../Desktop/TaskRow'
+import { byOrder } from '../../utils/order'
 import { NAV_TOP, NAV_BOTTOM, VIEW_META, isInbox, isOpen } from '../Desktop/viewLogic'
 
 const PROJECTS_OPEN_KEY = 'tasks_app_m_projects_open'
@@ -11,6 +12,7 @@ const PROJECTS_OPEN_KEY = 'tasks_app_m_projects_open'
 function ProjectList({ parentId, depth, projects, openCount, onNavigate, view }) {
   return projects
     .filter(p => (p.parentId || null) === parentId)
+    .sort(byOrder)
     .map(p => (
       <React.Fragment key={p.id}>
         <button

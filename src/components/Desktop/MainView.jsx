@@ -14,27 +14,57 @@ import MobilePlans from '../Mobile/MobilePlans'
 import MobileCalendar from '../Mobile/MobileCalendar'
 import {
   VIEW_META, isInbox, isOpen, hasTag, byCreated, newTaskDefaults,
+  SORT_MODES, SORTABLE_VIEWS, useSortMode, sortComparator, firstTag, useReorderDrop,
 } from './viewLogic'
+import { projectChildren } from '../../utils/projectUtils'
+import { moveInList } from '../../utils/order'
 
 // ---- Группы задач для списочных разделов ----
 
-function splitDone(list) {
-  return [list.filter(isOpen).sort(byCreated), list.filter(t => !isOpen(t)).sort(byCreated)]
+// Открытые — в выбранной сортировке, выполненные — по дате создания
+function splitDone(list, cmp) {
+  return [list.filter(isOpen).sort(cmp), list.filter(t => !isOpen(t)).sort(byCreated)]
 }
 
-function getGroups(view, tasks, activeTasks) {
+// Сортировка «по тэгам»: открытые задачи разбиваются на группы по первому тэгу
+function groupByTag(groups, view) {
+  const exclude = view.type === 'tag' ? view.tag : null
+  return groups.flatMap(g => {
+    if (g.key !== 'open' || g.tasks.length === 0) return [g]
+    const byTag = new Map()
+    g.tasks.forEach(t => {
+      const tag = firstTag(t, exclude)
+      const key = tag ? tag.toLowerCase() : ''
+      if (!byTag.has(key)) byTag.set(key, { tag, tasks: [] })
+      byTag.get(key).tasks.push(t)
+    })
+    if (byTag.size === 1 && byTag.has('')) return [g]
+    return [...byTag.entries()].map(([key, { tag, tasks }]) => ({
+      key: 'open:' + key,
+      title: tag ? '#' + tag : 'Без тэга',
+      tasks,
+    }))
+  })
+}
+
+function getGroups(view, tasks, activeTasks, sortMode) {
+  const groups = getBaseGroups(view, tasks, activeTasks, sortComparator(sortMode, view))
+  return sortMode === 'tags' && SORTABLE_VIEWS.includes(view.type) ? groupByTag(groups, view) : groups
+}
+
+function getBaseGroups(view, tasks, activeTasks, cmp) {
   const today = localToday()
   const done = (list) => ({ key: 'done', title: `Выполнено (${list.length})`, tasks: list, collapsible: true })
 
   switch (view.type) {
     case 'inbox': {
-      const [open, closed] = splitDone(activeTasks.filter(isInbox))
+      const [open, closed] = splitDone(activeTasks.filter(isInbox), cmp)
       return [{ key: 'open', tasks: open }, done(closed)]
     }
     case 'today': {
       const dated = activeTasks.filter(t => t.type !== 'note' && t.dueDate)
       const overdue = dated.filter(t => t.dueDate < today && isOpen(t)).sort((a, b) => a.dueDate.localeCompare(b.dueDate))
-      const [open, closed] = splitDone(dated.filter(t => t.dueDate === today))
+      const [open, closed] = splitDone(dated.filter(t => t.dueDate === today), cmp)
       return [
         { key: 'overdue', title: 'Просрочено', tone: 'danger', tasks: overdue },
         { key: 'open', tasks: open },
@@ -42,17 +72,17 @@ function getGroups(view, tasks, activeTasks) {
       ]
     }
     case 'noproject': {
-      const [open, closed] = splitDone(activeTasks.filter(t => !t.projectId))
+      const [open, closed] = splitDone(activeTasks.filter(t => !t.projectId), cmp)
       return [{ key: 'open', tasks: open }, done(closed)]
     }
     case 'someday': {
-      const [open, closed] = splitDone(activeTasks.filter(t => t.someday))
+      const [open, closed] = splitDone(activeTasks.filter(t => t.someday), cmp)
       return [{ key: 'open', tasks: open }, done(closed)]
     }
     case 'project': {
       const mine = activeTasks.filter(t => t.projectId === view.projectId)
-      const [open, closed] = splitDone(mine.filter(t => t.type !== 'note'))
-      const notes = mine.filter(t => t.type === 'note').sort(byCreated)
+      const [open, closed] = splitDone(mine.filter(t => t.type !== 'note'), cmp)
+      const notes = mine.filter(t => t.type === 'note').sort(cmp)
       return [
         { key: 'open', tasks: open },
         { key: 'notes', title: 'Заметки', tasks: notes },
@@ -60,7 +90,7 @@ function getGroups(view, tasks, activeTasks) {
       ]
     }
     case 'tag': {
-      const [open, closed] = splitDone(activeTasks.filter(t => hasTag(t, view.tag)))
+      const [open, closed] = splitDone(activeTasks.filter(t => hasTag(t, view.tag)), cmp)
       return [{ key: 'open', tasks: open }, done(closed)]
     }
     case 'completed': {
@@ -99,9 +129,19 @@ const EMPTY_TEXT = {
   trash: 'Корзина пуста',
 }
 
-function TaskGroups({ groups, view }) {
+// Строка, которую можно перетащить выше/ниже других строк своей группы
+function SortableRow({ task, ids, onReorder, ...rest }) {
+  const [pos, dropProps] = useReorderDrop(
+    'task',
+    id => id !== task.id && ids.includes(id),
+    (id, after) => { const next = moveInList(ids, id, task.id, after); if (next) onReorder(next) },
+  )
+  return <TaskRow task={task} dropPos={pos} dropProps={dropProps} {...rest} />
+}
+
+function TaskGroups({ groups, view, manual }) {
   const [openGroups, setOpenGroups] = useState({}) // раскрытые свёрнутые группы
-  const { restoreTask, deleteTaskForever, updateTask, deleteTask } = useTaskContext()
+  const { restoreTask, deleteTaskForever, updateTask, deleteTask, reorderTasks } = useTaskContext()
   const showProject = !['project'].includes(view.type)
 
   const rowActions = (task) => {
@@ -156,21 +196,27 @@ function TaskGroups({ groups, view }) {
             <div className={`d-group__title ${g.tone ? `d-group__title--${g.tone}` : ''}`}>{g.title}</div>
           )
         )}
-        {!hidden && g.tasks.map(t => (
-          <TaskRow key={t.id} task={t} showProject={showProject} actions={rowActions(t)} />
-        ))}
+        {!hidden && (manual && (g.key === 'open' || g.key === 'notes')
+          ? g.tasks.map(t => (
+            <SortableRow key={t.id} task={t} ids={g.tasks.map(x => x.id)} onReorder={reorderTasks} showProject={showProject} />
+          ))
+          : g.tasks.map(t => (
+            <TaskRow key={t.id} task={t} showProject={showProject} actions={rowActions(t)} />
+          )))}
       </section>
     )
   })
 }
 
 function ProjectHeader({ project, onNavigate }) {
-  const { projects, updateProject, deleteProject, addProject, addTask } = useTaskContext()
+  const { projects, updateProject, deleteProject, addProject, addTask, moveProject } = useTaskContext()
   const [title, setTitle] = useState(project.title)
   useEffect(() => setTitle(project.title), [project.title])
 
   const parents = getProjectPath(project.id, projects).slice(0, -1)
-  const children = projects.filter(p => p.parentId === project.id)
+  const children = projectChildren(projects, project.id)
+  const siblings = projectChildren(projects, parents.length ? parents[parents.length - 1].id : null)
+  const index = siblings.findIndex(p => p.id === project.id)
 
   const save = () => {
     const t = title.trim()
@@ -213,6 +259,8 @@ function ProjectHeader({ project, onNavigate }) {
           { label: 'Новая заметка', icon: 'note', onClick: () => addTask({ projectId: project.id, type: 'note' }) },
           { label: 'Подпроект', icon: 'folder', onClick: () => addProject({ parentId: project.id }) },
           'divider',
+          ...(index > 0 ? [{ label: 'Переместить выше', icon: 'arrowUp', onClick: () => moveProject(project.id, -1) }] : []),
+          ...(index >= 0 && index < siblings.length - 1 ? [{ label: 'Переместить ниже', icon: 'arrowDown', onClick: () => moveProject(project.id, 1) }] : []),
           { label: 'Удалить проект', icon: 'trash', danger: true, onClick: handleDelete },
         ]} />
       </div>
@@ -274,8 +322,10 @@ export default function MainView({ view, onNavigate, quickAddRef, mobile = false
 
   const isList = ['inbox', 'today', 'noproject', 'someday', 'project', 'tag', 'completed', 'trash'].includes(view.type)
   const canAdd = !searching && !['completed', 'archive', 'trash', 'settings'].includes(view.type)
+  const sortable = !searching && SORTABLE_VIEWS.includes(view.type)
+  const [sortMode, setSortMode] = useSortMode(view)
 
-  const groups = isList ? getGroups(view, tasks, activeTasks) : []
+  const groups = isList ? getGroups(view, tasks, activeTasks, sortMode) : []
   const listEmpty = groups.every(g => g.tasks.length === 0)
 
   const headerActions = () => {
@@ -334,7 +384,8 @@ export default function MainView({ view, onNavigate, quickAddRef, mobile = false
       </div>
     )
   } else {
-    body = <TaskGroups key={JSON.stringify(view)} groups={groups} view={view} />
+    // Перетаскивать строки можно только на компьютере и в произвольном порядке
+    body = <TaskGroups key={JSON.stringify(view)} groups={groups} view={view} manual={sortable && sortMode === 'manual' && !mobile} />
   }
 
   return (
@@ -355,6 +406,18 @@ export default function MainView({ view, onNavigate, quickAddRef, mobile = false
               <button className="d-icon-btn" title="Календарь" onClick={() => onNavigate({ type: 'calendar' })}>
                 <Icon name="calendar" />
               </button>
+            )}
+            {sortable && (
+              <Menu
+                icon="sort"
+                className={sortMode !== 'manual' ? 'd-icon-btn--on' : ''}
+                title={'Сортировка: ' + SORT_MODES.find(m => m.id === sortMode).label.toLowerCase()}
+                items={SORT_MODES.map(m => ({
+                  label: m.label,
+                  checked: m.id === sortMode,
+                  onClick: () => setSortMode(m.id),
+                }))}
+              />
             )}
             <SearchBox />
           </div>

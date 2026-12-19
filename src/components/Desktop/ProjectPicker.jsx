@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useLayoutEffect } from 'react'
+import { byOrder } from '../../utils/order'
 import { getProjectPath } from '../../utils/projectUtils'
 import Icon from './Icons'
 import { isInbox } from './viewLogic'
@@ -25,7 +26,7 @@ export default function ProjectPicker({ task, projects, onChange, className = ''
   const walk = (parentId, depth) => {
     projects
       .filter(p => (p.parentId && ids.has(p.parentId) ? p.parentId : null) === parentId)
-      .sort((a, b) => (a.title || '').localeCompare(b.title || ''))
+      .sort(byOrder)
       .forEach(p => {
         if (tree.some(t => t.id === p.id)) return // защита от цикла
         tree.push({ id: p.id, title: p.title || 'Новый проект', depth })

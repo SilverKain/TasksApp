@@ -5,9 +5,9 @@ import Icon from './Icons'
  * Кнопка «⋯» с выпадающим меню.
  * Меню позиционируется fixed, чтобы его не обрезали
  * прокручиваемые контейнеры (дерево проектов).
- * items: [{ label, icon, onClick, danger }] | 'divider'
+ * items: [{ label, icon, onClick, danger, checked }] | 'divider'
  */
-export default function Menu({ items, title = 'Действия', className = '' }) {
+export default function Menu({ items, title = 'Действия', className = '', icon = 'more' }) {
   const [pos, setPos] = useState(null)
   const btnRef = useRef(null)
   const menuRef = useRef(null)
@@ -46,7 +46,7 @@ export default function Menu({ items, title = 'Действия', className = ''
         onClick={toggle}
         title={title}
       >
-        <Icon name="more" />
+        <Icon name={icon} />
       </button>
       {pos && (
         <div className="d-menu" ref={menuRef} style={pos} onClick={e => e.stopPropagation()}>
@@ -56,11 +56,12 @@ export default function Menu({ items, title = 'Действия', className = ''
             ) : (
               <button
                 key={i}
-                className={`d-menu__item ${item.danger ? 'd-menu__item--danger' : ''}`}
+                className={`d-menu__item ${item.danger ? 'd-menu__item--danger' : ''} ${item.checked ? 'd-menu__item--checked' : ''}`}
                 onClick={() => { setPos(null); item.onClick() }}
               >
                 {item.icon && <Icon name={item.icon} size={16} />}
                 {item.label}
+                {item.checked && <Icon name="check" size={16} className="d-menu__check" />}
               </button>
             )
           )}

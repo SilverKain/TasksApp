@@ -3,7 +3,7 @@ import { useTaskContext } from '../../context/TaskContext'
 import { useNavigate } from '../../context/NavContext'
 import { localToday } from '../../utils/dateUtils'
 import Icon from './Icons'
-import { shortDate, startTaskDrag } from './viewLogic'
+import { shortDate, startTaskDrag, endDrag } from './viewLogic'
 import { repeatLabel, repeatShort } from '../../utils/repeat'
 
 /** Тэг-чип: клик открывает все задачи с этим тэгом */
@@ -54,7 +54,7 @@ export function CheckBox({ task, size = 'md' }) {
 
 // showProject оставлен для совместимости: вместо проекта в строке показываются тэги
 // eslint-disable-next-line no-unused-vars
-export default function TaskRow({ task, showProject = false, showDate = true, actions = null }) {
+export default function TaskRow({ task, showProject = false, showDate = true, actions = null, dropPos = null, dropProps = null }) {
   const { selectedTaskId, setSelectedTaskId } = useTaskContext()
   const isNote = task.type === 'note'
   const done = !isNote && task.status === 'done'
@@ -64,10 +64,12 @@ export default function TaskRow({ task, showProject = false, showDate = true, ac
 
   return (
     <div
-      className={`d-row ${selectedTaskId === task.id ? 'd-row--selected' : ''} ${done ? 'd-row--done' : ''} ${missed ? 'd-row--missed' : ''}`}
+      className={`d-row ${selectedTaskId === task.id ? 'd-row--selected' : ''} ${done ? 'd-row--done' : ''} ${missed ? 'd-row--missed' : ''} ${dropPos ? `d-row--drop-${dropPos}` : ''}`}
       onClick={() => setSelectedTaskId(task.id)}
       draggable
       onDragStart={e => startTaskDrag(e, task.id)}
+      onDragEnd={endDrag}
+      {...(dropProps || {})}
       role="button"
       tabIndex={0}
       onKeyDown={e => e.key === 'Enter' && setSelectedTaskId(task.id)}

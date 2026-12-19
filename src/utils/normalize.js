@@ -65,6 +65,8 @@ function toTags(v) {
   })
 }
 
+const toOrder = v => (typeof v === 'number' && isFinite(v) ? v : null)
+
 const toId = v => (v == null || v === '' ? null : String(v))
 
 export function normalizeTask(t) {
@@ -85,6 +87,7 @@ export function normalizeTask(t) {
     deleted: !!t.deleted,
     repeat: t.type === 'note' ? null : normalizeRepeat(t.repeat),
     createdAt: toIso(t.createdAt),
+    order: toOrder(t.order),
   }
 }
 
@@ -94,5 +97,6 @@ export function normalizeProject(p) {
     id: String(p.id),
     title: toText(p.title),
     parentId: toId(p.parentId) === String(p.id) ? null : toId(p.parentId),
+    order: toOrder(p.order),
   }
 }

@@ -14,6 +14,7 @@ import {
 import { localToday, dateToLocalString } from '../utils/dateUtils'
 import { normalizeTask, normalizeProject } from '../utils/normalize'
 import { upcomingRepeatDate } from '../utils/repeat'
+import { projectChildren, effectiveParentId } from '../utils/projectUtils'
 
 const TaskContext = createContext(null)
 
@@ -304,6 +305,7 @@ export function TaskProvider({ children }) {
       id: crypto.randomUUID(),
       title: '',
       parentId: null,
+      createdAt: new Date().toISOString(),
       ...data,
     }
     setProjects(prev => [...prev, project])
@@ -342,6 +344,50 @@ export function TaskProvider({ children }) {
       orphanIds.forEach(tid => upsertTask(uid, tid, { projectId: null }))
       idsToDelete.forEach(pid => deleteProjectDoc(uid, pid))
     }
+  }, [uid])
+
+  // ---- Ручной порядок ----
+
+  // ids — новый порядок братьев; moved — { id, parentId } проекта,
+  // перетащенного из другого родителя
+  const reorderProjects = useCallback((ids, moved = null) => {
+    const changes = new Map()
+    ids.forEach((id, i) => {
+      const p = projectsRef.current.find(x => x.id === id)
+      if (!p) return
+      const c = {}
+      if (p.order !== i) c.order = i
+      if (moved && moved.id === id && (p.parentId || null) !== moved.parentId) c.parentId = moved.parentId
+      if (Object.keys(c).length) changes.set(id, c)
+    })
+    if (changes.size === 0) return
+    setProjects(prev => prev.map(p => (changes.has(p.id) ? { ...p, ...changes.get(p.id) } : p)))
+    if (uid) changes.forEach((c, id) => upsertProject(uid, id, c))
+  }, [uid])
+
+  // dir: -1 — выше, +1 — ниже (среди проектов того же уровня)
+  const moveProject = useCallback((id, dir) => {
+    const all = projectsRef.current
+    const p = all.find(x => x.id === id)
+    if (!p) return
+    const sibs = projectChildren(all, effectiveParentId(p, all)).map(x => x.id)
+    const i = sibs.indexOf(id)
+    const j = i + dir
+    if (i < 0 || j < 0 || j >= sibs.length) return
+    ;[sibs[i], sibs[j]] = [sibs[j], sibs[i]]
+    reorderProjects(sibs)
+  }, [reorderProjects])
+
+  // ids — задачи списка в новом порядке
+  const reorderTasks = useCallback((ids) => {
+    const changes = new Map()
+    ids.forEach((id, i) => {
+      const t = tasksRef.current.find(x => x.id === id)
+      if (t && t.order !== i) changes.set(id, i)
+    })
+    if (changes.size === 0) return
+    setTasks(prev => prev.map(t => (changes.has(t.id) ? { ...t, order: changes.get(t.id) } : t)))
+    if (uid) changes.forEach((order, id) => upsertTask(uid, id, { order }))
   }, [uid])
 
   // ---- Разделы архива (для заметок) ----
@@ -440,6 +486,9 @@ export function TaskProvider({ children }) {
         addProject,
         updateProject,
         deleteProject,
+        reorderProjects,
+        moveProject,
+        reorderTasks,
         archiveSections,
         addArchiveSection,
         updateArchiveSection,
