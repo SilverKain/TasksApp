@@ -6,6 +6,7 @@ import {
   setDoc,
   deleteDoc,
   writeBatch,
+  runTransaction,
 } from 'firebase/firestore'
 
 const tasksCol  = (uid) => collection(db, 'users', uid, 'tasks')
@@ -113,4 +114,45 @@ export async function importFromData(uid, data) {
     ops.slice(i, i + 450).forEach(([ref, value]) => batch.set(ref, value))
     await batch.commit()
   }
+}
+
+// ---- Ключи для скрытых задач ----
+
+const cryptoDoc = (uid) => doc(db, 'users', uid, 'meta', 'crypto')
+
+/** Подписка на связку ключей { current, keys } (null — ещё нет) */
+export function subscribeKeyring(uid, callback) {
+  return onSnapshot(cryptoDoc(uid), (snap) => {
+    callback(snap.exists() ? snap.data() : null)
+  }, (err) => console.error('subscribeKeyring error:', err))
+}
+
+/**
+ * Создать ключ, если его ещё нет. В транзакции — чтобы два устройства
+ * не создали два разных ключа одновременно. Нужен интернет.
+ */
+export async function ensureKeyring(uid, makeEntry) {
+  return runTransaction(db, async (tx) => {
+    const snap = await tx.get(cryptoDoc(uid))
+    const data = snap.exists() ? snap.data() : null
+    if (data?.current && data.keys?.[data.current]) return data
+    const { id, b64 } = await makeEntry()
+    const next = { current: id, keys: { ...(data?.keys || {}), [id]: b64 } }
+    tx.set(cryptoDoc(uid), next)
+    return next
+  })
+}
+
+/** Добавить ключи из резервной копии (текущий ключ не меняется) */
+export async function mergeKeyring(uid, keyring) {
+  if (!keyring?.keys || typeof keyring.keys !== 'object') return
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(cryptoDoc(uid))
+    const data = snap.exists() ? snap.data() : {}
+    const next = {
+      current: data.current && data.keys?.[data.current] ? data.current : keyring.current,
+      keys: { ...keyring.keys, ...(data.keys || {}) },
+    }
+    tx.set(cryptoDoc(uid), next)
+  })
 }

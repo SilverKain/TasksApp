@@ -81,6 +81,7 @@ export default function TaskRow({ task, showProject = false, showDate = true, ac
       <span className="d-row__title">{task.title || <span className="d-muted">Без названия</span>}</span>
 
       <span className="d-row__meta">
+        {task.hidden && <span title="Скрытая: текст хранится зашифрованным"><Icon name="lock" size={13} className="d-muted" /></span>}
         {(task.description || task.notes) && <Icon name="note" size={13} className="d-muted" />}
         {task.links?.length > 0 && <Icon name="link" size={13} className="d-muted" />}
         {task.status === 'in-progress' && <span className="d-chip d-chip--accent">в процессе</span>}

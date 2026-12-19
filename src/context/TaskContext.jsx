@@ -10,11 +10,20 @@ import {
   subscribeArchiveSections,
   upsertArchiveSection,
   deleteArchiveSectionDoc,
+  subscribeKeyring,
+  ensureKeyring,
 } from '../firebase/firestoreService'
 import { localToday, dateToLocalString } from '../utils/dateUtils'
 import { normalizeTask, normalizeProject } from '../utils/normalize'
 import { upcomingRepeatDate } from '../utils/repeat'
 import { projectChildren, effectiveParentId } from '../utils/projectUtils'
+import {
+  SECRET_FIELDS, BLANK_SECRET, pickSecret, openSecret, sealSecret, generateKeyEntry, hasKey,
+} from '../utils/secret'
+
+// Копия объекта без перечисленных полей
+const omit = (obj, keys) => Object.fromEntries(Object.entries(obj).filter(([k]) => !keys.includes(k)))
+const pick = (obj, keys) => Object.fromEntries(Object.entries(obj).filter(([k]) => keys.includes(k)))
 
 const TaskContext = createContext(null)
 
@@ -73,6 +82,69 @@ export function TaskProvider({ children }) {
   const pendingRef = useRef({}) // { [taskId]: { поле: значение } }
   const timerRef = useRef(null)
 
+  // ---- Скрытые (зашифрованные) задачи ----
+  const keyringRef = useRef(null) // { current, keys } из users/{uid}/meta/crypto
+  const [keyringLoaded, setKeyringLoaded] = useState(false)
+  // Текст скрытой задачи, который сейчас шифруется и ещё не записан —
+  // накладывается поверх данных сервера, чтобы не «откатывался»
+  const inflightRef = useRef({}) // { [taskId]: { поле: значение } }
+  const writeChainRef = useRef({}) // { [taskId]: Promise } — записи по очереди
+  const writeSeqRef = useRef({}) // { [taskId]: номер последней записи }
+
+  /**
+   * Единственное место записи задач в Firestore.
+   * Если задача скрытая и меняется её текст — текст шифруется,
+   * а в открытых полях остаётся пусто.
+   */
+  const writeTask = useCallback((id, changes) => {
+    if (!uid) return
+    const base = tasksRef.current.find(t => t.id === id)
+    const full = { ...(base || {}), ...changes }
+    const touchesSecret = SECRET_FIELDS.some(f => f in changes) || changes.hidden === true
+    const plain = omit(changes, ['locked'])
+
+    // Не открылась (нет ключа) — текст не трогаем, шифр остаётся прежним
+    if (full.locked) {
+      const safe = omit(plain, [...SECRET_FIELDS, 'hidden'])
+      // Новая запись-копия (история повтора) — с тем же шифром
+      if (!base) Object.assign(safe, BLANK_SECRET, { hidden: true })
+      if (Object.keys(safe).length) upsertTask(uid, id, safe)
+      return
+    }
+    // Сделали обычной — пишем открытый текст и убираем шифр
+    if (changes.hidden === false) {
+      upsertTask(uid, id, { ...omit(plain, ['enc']), ...pickSecret(full), hidden: false, enc: null })
+      return
+    }
+    if (!full.hidden || !touchesSecret) {
+      upsertTask(uid, id, omit(plain, ['enc']))
+      return
+    }
+
+    // Скрытая задача, меняется текст — шифруем
+    const secret = pickSecret(full)
+    const others = omit(plain, [...SECRET_FIELDS, 'enc'])
+    const seq = (writeSeqRef.current[id] || 0) + 1
+    writeSeqRef.current[id] = seq
+    inflightRef.current[id] = { ...inflightRef.current[id], ...pick(changes, SECRET_FIELDS) }
+
+    const prev = writeChainRef.current[id] || Promise.resolve()
+    writeChainRef.current[id] = prev.then(async () => {
+      try {
+        const enc = await sealSecret(keyringRef.current, secret)
+        upsertTask(uid, id, { ...others, ...BLANK_SECRET, hidden: true, enc })
+      } catch (err) {
+        console.error('Шифрование не удалось, текст не записан', err)
+        // Остальные поля (дата, статус…) всё равно сохраняем
+        const rest = omit(others, ['hidden'])
+        if (Object.keys(rest).length) upsertTask(uid, id, rest)
+        alert('Не удалось зашифровать скрытую запись — изменения текста не сохранены.\n' + err.message)
+      } finally {
+        if (writeSeqRef.current[id] === seq) delete inflightRef.current[id]
+      }
+    })
+  }, [uid])
+
   const flushPending = useCallback(() => {
     clearTimeout(timerRef.current)
     timerRef.current = null
@@ -80,9 +152,9 @@ export function TaskProvider({ children }) {
     pendingRef.current = {}
     if (!uid) return
     Object.entries(pending).forEach(([id, changes]) => {
-      upsertTask(uid, id, changes)
+      writeTask(id, changes)
     })
-  }, [uid])
+  }, [uid, writeTask])
 
   // Сохраняем несохранённое, когда вкладку сворачивают
   // или закрывают (на телефоне — уход из приложения)
@@ -127,17 +199,48 @@ export function TaskProvider({ children }) {
     }
 
     setServerSynced(false)
-    const unsubTasks = subscribeUserTasks(uid, (remoteTasks, fromCache) => {
-      if (!fromCache) setServerSynced(true)
+    let raw = null // последние задачи с сервера (скрытые — зашифрованы)
+    let seq = 0
+    // Расшифровать скрытые и показать. Повторяется, когда придёт ключ
+    const apply = async () => {
+      if (!raw) return
+      const my = ++seq
+      const keyring = keyringRef.current
+      const list = await Promise.all(raw.map(async t => {
+        if (!t.hidden || !t.enc) return t
+        try {
+          return { ...t, ...(await openSecret(keyring, t.enc)), locked: false }
+        } catch {
+          // Ключ ещё не загрузился или запись не открывается —
+          // показываем заглушку, данные в базе не трогаем
+          return { ...t, ...BLANK_SECRET, title: 'Скрытая запись', locked: true }
+        }
+      }))
+      if (my !== seq) return // пока расшифровывали, пришли новые данные
       // Поверх данных сервера накладываем ещё не отправленный
       // текст, иначе он «откатится» во время набора
       const pending = pendingRef.current
-      setTasks(remoteTasks.map(normalizeTask).map(t =>
-        pending[t.id] ? { ...t, ...pending[t.id] } : t
-      ))
-      tasksReady = true
-      checkReady()
+      const inflight = inflightRef.current
+      setTasks(list.map(t => (pending[t.id] || inflight[t.id]
+        ? { ...t, ...inflight[t.id], ...pending[t.id] }
+        : t)))
+    }
+
+    const unsubTasks = subscribeUserTasks(uid, (remoteTasks, fromCache) => {
+      if (!fromCache) setServerSynced(true)
+      raw = remoteTasks.map(normalizeTask)
+      apply().then(() => {
+        tasksReady = true
+        checkReady()
+      })
     }, handleError)
+
+    setKeyringLoaded(false)
+    const unsubKeyring = subscribeKeyring(uid, (keyring) => {
+      keyringRef.current = keyring
+      setKeyringLoaded(true)
+      apply()
+    })
 
     const unsubProjects = subscribeUserProjects(uid, (remoteProjects) => {
       setProjects(remoteProjects.map(normalizeProject))
@@ -154,6 +257,8 @@ export function TaskProvider({ children }) {
       unsubTasks()
       unsubProjects()
       unsubSections()
+      unsubKeyring()
+      keyringRef.current = null
     }
   }, [uid])
 
@@ -182,7 +287,7 @@ export function TaskProvider({ children }) {
       setSelectedTaskId(task.id)
       setNewTaskId(task.id)
     }
-    if (uid) upsertTask(uid, task.id, task)
+    if (uid) writeTask(task.id, task)
     return task
   }, [uid, setSelectedTaskId])
 
@@ -194,6 +299,11 @@ export function TaskProvider({ children }) {
     // Без даты нет и времени
     if ('dueDate' in changes && !changes.dueDate && !('dueTime' in changes)) {
       changes = { ...changes, dueTime: null }
+    }
+    // Скрытую запись, которая не открылась, нельзя править и раскрывать
+    if (tasksRef.current.find(t => t.id === id)?.locked) {
+      changes = omit(changes, [...SECRET_FIELDS, 'hidden'])
+      if (Object.keys(changes).length === 0) return
     }
     setTasks(prev => prev.map(t => (t.id === id ? { ...t, ...changes } : t)))
     if (!uid) return
@@ -211,6 +321,43 @@ export function TaskProvider({ children }) {
     }
   }, [uid, flushPending])
 
+  // Скрыть (зашифровать текст) или сделать обычной.
+  // При первом скрытии создаётся ключ — для этого нужен интернет
+  const setTaskHidden = useCallback(async (id, hidden) => {
+    const task = tasksRef.current.find(t => t.id === id)
+    if (!task || task.locked || !!task.hidden === hidden) return
+    if (hidden && !hasKey(keyringRef.current)) {
+      try {
+        keyringRef.current = await ensureKeyring(uid, generateKeyEntry)
+      } catch (err) {
+        console.error(err)
+        alert('Не удалось создать ключ шифрования. Для первого скрытия нужен интернет.\n' + err.message)
+        return
+      }
+    }
+    updateTask(id, { hidden })
+  }, [uid, updateTask])
+
+  // Данные для резервной копии: скрытые записи — в зашифрованном виде,
+  // вместе с ключами, чтобы копию можно было восстановить
+  const exportData = useCallback(async () => {
+    flushPending()
+    const keyring = keyringRef.current
+    const list = await Promise.all(tasksRef.current.map(async t => {
+      const clean = omit(t, ['locked'])
+      if (!t.hidden) return omit(clean, ['enc'])
+      if (t.locked) return { ...clean, ...BLANK_SECRET }
+      return { ...clean, ...BLANK_SECRET, enc: await sealSecret(keyring, t) }
+    }))
+    return {
+      tasks: list,
+      projects: projectsRef.current,
+      archiveSections,
+      ...(hasKey(keyring) ? { cryptoKeys: keyring } : {}),
+      exportedAt: new Date().toISOString(),
+    }
+  }, [flushPending, archiveSections])
+
   const archiveCompleted = useCallback(() => {
     const ids = tasksRef.current
       .filter(t => t.type !== 'note' && (t.status === 'done' || t.status === 'missed') && !t.archived && !t.deleted)
@@ -218,7 +365,7 @@ export function TaskProvider({ children }) {
     if (ids.length === 0) return
     const idSet = new Set(ids)
     setTasks(prev => prev.map(t => (idSet.has(t.id) ? { ...t, archived: true } : t)))
-    if (uid) ids.forEach(id => upsertTask(uid, id, { archived: true }))
+    if (uid) ids.forEach(id => writeTask(id, { archived: true }))
     if (idSet.has(selectedTaskId)) setSelectedTaskIdRaw(null)
   }, [uid, selectedTaskId])
 
@@ -298,8 +445,8 @@ export function TaskProvider({ children }) {
         .map(t => (rolled.has(t.id) ? { ...t, ...rolled.get(t.id) } : t)),
       ...copies,
     ])
-    copies.forEach(c => upsertTask(uid, c.id, c))
-    rolled.forEach((changes, id) => upsertTask(uid, id, changes))
+    copies.forEach(c => writeTask(c.id, c))
+    rolled.forEach((changes, id) => writeTask(id, changes))
   }, [uid, serverSynced, today, tasks])
 
   // ---- Projects CRUD ----
@@ -345,7 +492,7 @@ export function TaskProvider({ children }) {
     setFilterProjectId(prev => (idsToDelete.has(prev) ? null : prev))
 
     if (uid) {
-      orphanIds.forEach(tid => upsertTask(uid, tid, { projectId: null }))
+      orphanIds.forEach(tid => writeTask(tid, { projectId: null }))
       idsToDelete.forEach(pid => deleteProjectDoc(uid, pid))
     }
   }, [uid])
@@ -391,7 +538,7 @@ export function TaskProvider({ children }) {
     })
     if (changes.size === 0) return
     setTasks(prev => prev.map(t => (changes.has(t.id) ? { ...t, order: changes.get(t.id) } : t)))
-    if (uid) changes.forEach((order, id) => upsertTask(uid, id, { order }))
+    if (uid) changes.forEach((order, id) => writeTask(id, { order }))
   }, [uid])
 
   // ---- Разделы архива (для заметок) ----
@@ -414,7 +561,7 @@ export function TaskProvider({ children }) {
     setArchiveSections(prev => prev.filter(s => s.id !== id))
     setTasks(prev => prev.map(t => (t.archiveSectionId === id ? { ...t, archiveSectionId: null } : t)))
     if (uid) {
-      orphanIds.forEach(tid => upsertTask(uid, tid, { archiveSectionId: null }))
+      orphanIds.forEach(tid => writeTask(tid, { archiveSectionId: null }))
       deleteArchiveSectionDoc(uid, id)
     }
   }, [uid])
@@ -493,6 +640,9 @@ export function TaskProvider({ children }) {
         reorderProjects,
         moveProject,
         reorderTasks,
+        setTaskHidden,
+        exportData,
+        keyringLoaded,
         archiveSections,
         addArchiveSection,
         updateArchiveSection,

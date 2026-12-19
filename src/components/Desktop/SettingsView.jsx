@@ -3,12 +3,12 @@ import { useTaskContext } from '../../context/TaskContext'
 import { useAuth } from '../../context/AuthContext'
 import { useTheme } from '../../context/ThemeContext'
 import { logout } from '../../firebase/authService'
-import { importFromData } from '../../firebase/firestoreService'
+import { importFromData, mergeKeyring } from '../../firebase/firestoreService'
 import { saveJSONFile, openJSONFile } from '../../utils/folderService'
 import Icon from './Icons'
 
 export default function SettingsView() {
-  const { tasks, projects, archiveSections, flushPending } = useTaskContext()
+  const { tasks, projects, flushPending, exportData } = useTaskContext()
   const { currentUser } = useAuth()
   const { theme, toggleTheme } = useTheme()
   const fileRef = useRef(null)
@@ -17,10 +17,9 @@ export default function SettingsView() {
   const email = currentUser?.email || ''
 
   const handleExport = async () => {
-    flushPending()
-    const data = { tasks, projects, archiveSections, exportedAt: new Date().toISOString() }
     const fileName = `tasks-app-backup-${new Date().toISOString().slice(0, 10)}.json`
     try {
+      const data = await exportData()
       await saveJSONFile(JSON.stringify(data, null, 2), fileName)
     } catch (err) {
       alert('Ошибка экспорта: ' + err.message)
@@ -34,6 +33,8 @@ export default function SettingsView() {
       return
     }
     try {
+      // Сначала ключи — иначе скрытые записи из копии не откроются
+      if (data.cryptoKeys) await mergeKeyring(currentUser.uid, data.cryptoKeys)
       await importFromData(currentUser.uid, data)
       alert('Импорт выполнен успешно!')
     } catch (err) {

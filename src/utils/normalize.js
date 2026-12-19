@@ -85,6 +85,9 @@ export function normalizeTask(t) {
     archived: !!t.archived,
     someday: !!t.someday,
     deleted: !!t.deleted,
+    // Скрытая: текст лежит в enc в зашифрованном виде (utils/secret.js)
+    hidden: !!t.hidden && !!t.enc,
+    locked: false,
     repeat: t.type === 'note' ? null : normalizeRepeat(t.repeat),
     createdAt: toIso(t.createdAt),
     order: toOrder(t.order),

@@ -85,7 +85,7 @@ const AutoText = React.forwardRef(function AutoText({ value, className = '', ...
 export default function TaskPanel({ task, mobile = false }) {
   const {
     projects, archiveSections, updateTask, deleteTask, restoreTask, deleteTaskForever,
-    setSelectedTaskId, newTaskId, setNewTaskId, toggleTaskDone,
+    setSelectedTaskId, newTaskId, setNewTaskId, toggleTaskDone, setTaskHidden, keyringLoaded,
   } = useTaskContext()
   const [newLink, setNewLink] = useState('')
   const titleRef = useRef(null)
@@ -169,6 +169,17 @@ export default function TaskPanel({ task, mobile = false }) {
             <Icon name={isNote ? 'checkSquare' : 'note'} />
           </button>
         )}
+        {!task.locked && (
+          <button
+            className={`d-icon-btn ${task.hidden ? 'd-icon-btn--on' : ''}`}
+            title={task.hidden
+              ? 'Скрытая: текст хранится зашифрованным. Нажмите, чтобы сделать обычной'
+              : 'Сделать скрытой: текст будет храниться зашифрованным'}
+            onClick={() => setTaskHidden(task.id, !task.hidden)}
+          >
+            <Icon name={task.hidden ? 'lock' : 'unlock'} />
+          </button>
+        )}
         {!task.deleted && !task.archived && (
           <button className="d-icon-btn" title={isNote ? 'В архив' : 'Завершить'} onClick={() => { set({ archived: true }); setSelectedTaskId(null) }}>
             <Icon name="box" />
@@ -200,6 +211,15 @@ export default function TaskPanel({ task, mobile = false }) {
           </button>
         </div>
       )}
+      {task.locked && (
+        <div className="d-banner d-banner--danger">
+          <span>
+            {keyringLoaded
+              ? 'Скрытую запись не удалось открыть — нет ключа. Данные не тронуты; восстановите ключ импортом резервной копии.'
+              : 'Загрузка ключа…'}
+          </span>
+        </div>
+      )}
       {task.archived && !task.deleted && (
         <div className="d-banner">
           <span>{isNote ? 'В архиве' : 'Завершено'}</span>
@@ -218,6 +238,7 @@ export default function TaskPanel({ task, mobile = false }) {
           className={`d-panel__title ${task.status === 'done' && !isNote ? 'd-panel__title--done' : ''}`}
           value={task.title}
           placeholder={isNote ? 'Название заметки' : 'Название задачи'}
+          readOnly={task.locked}
           onChange={e => set({ title: e.target.value.replace(/\n/g, ' ') })}
           onKeyDown={e => {
             if (e.key === 'Enter') { e.preventDefault(); descRef.current?.focus() }
@@ -364,6 +385,7 @@ export default function TaskPanel({ task, mobile = false }) {
           className="d-field"
           value={task.description}
           placeholder="Добавьте описание…"
+          readOnly={task.locked}
           onChange={e => set({ description: e.target.value })}
         />
 
@@ -398,6 +420,7 @@ export default function TaskPanel({ task, mobile = false }) {
           className="d-field d-field--notes"
           value={task.notes}
           placeholder="Заметки…"
+          readOnly={task.locked}
           onChange={e => set({ notes: e.target.value })}
         />
 
