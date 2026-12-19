@@ -958,3 +958,4 @@
   font-size: 13px;
   padding: 4px 0;
 }
+.d-cal__task-time { margin-right: 4px; color: var(--d-muted); font-variant-numeric: tabular-nums; }

@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { useTaskContext } from '../../context/TaskContext'
 import { localToday } from '../../utils/dateUtils'
 import Icon from './Icons'
-import { isOpen, byCreated, addDays, dayStr, startTaskDrag, useTaskDrop } from './viewLogic'
+import { isOpen, byCreated, byTime, addDays, dayStr, startTaskDrag, useTaskDrop } from './viewLogic'
 
 const WEEKDAYS = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс']
 
@@ -46,7 +46,7 @@ function CalendarCell({ date, inMonth, isToday, weekend, tasks }) {
               onClick={e => { e.stopPropagation(); toggleTaskDone(t.id) }}
               title={t.status === 'done' ? 'Отметить невыполненной' : 'Отметить выполненной'}
             />
-            <span className="d-cal__task-title">{t.title || 'Без названия'}</span>
+            <span className="d-cal__task-title">{t.dueTime && <span className="d-cal__task-time">{t.dueTime}</span>}{t.title || 'Без названия'}</span>
           </div>
         ))}
       </div>
@@ -98,7 +98,7 @@ export default function CalendarView() {
         {cells.map((d, i) => {
           const date = dayStr(d)
           const list = byDate[date] || []
-          const sorted = [...list.filter(isOpen).sort(byCreated), ...list.filter(t => !isOpen(t)).sort(byCreated)]
+          const sorted = [...list.filter(isOpen).sort(byTime), ...list.filter(t => !isOpen(t)).sort(byCreated)]
           return (
             <CalendarCell
               key={date}

@@ -3,7 +3,7 @@ import { useTaskContext } from '../../context/TaskContext'
 import { localToday } from '../../utils/dateUtils'
 import Icon from '../Desktop/Icons'
 import TaskRow from '../Desktop/TaskRow'
-import { isOpen, byCreated, parseDay, addDays, dayStr } from '../Desktop/viewLogic'
+import { isOpen, byCreated, byTime, parseDay, addDays, dayStr } from '../Desktop/viewLogic'
 
 const DAYS = 14
 const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']
@@ -50,7 +50,7 @@ export default function MobilePlans({ day, onDayChange }) {
   const dated = activeTasks.filter(t => t.type !== 'note' && t.dueDate)
   const byDate = {}
   dated.forEach(t => { (byDate[t.dueDate] ||= []).push(t) })
-  const sortDay = (list = []) => [...list.filter(isOpen).sort(byCreated), ...list.filter(t => !isOpen(t)).sort(byCreated)]
+  const sortDay = (list = []) => [...list.filter(isOpen).sort(byTime), ...list.filter(t => !isOpen(t)).sort(byCreated)]
 
   // Список начинается с сегодня; если выбран прошедший день — с него
   const start = selected < today ? selected : today

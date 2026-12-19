@@ -36,6 +36,16 @@ export const isOpen = t => t.type === 'note' || (t.status !== 'done' && t.status
 export const byCreated = (a, b) => (a.createdAt || '').localeCompare(b.createdAt || '')
 export const byCreatedDesc = (a, b) => byCreated(b, a)
 
+/** Внутри дня: сначала задачи со временем (по времени), потом остальные */
+export const byTime = (a, b) => {
+  if (a.dueTime !== b.dueTime) {
+    if (!a.dueTime) return 1
+    if (!b.dueTime) return -1
+    return a.dueTime.localeCompare(b.dueTime)
+  }
+  return byCreated(a, b)
+}
+
 /** Поля новой задачи в зависимости от раздела */
 export function newTaskDefaults(view) {
   switch (view.type) {
@@ -178,6 +188,11 @@ export function sortComparator(mode, view) {
         if (!a.dueDate) return 1
         if (!b.dueDate) return -1
         return a.dueDate.localeCompare(b.dueDate)
+      }
+      if (a.dueTime !== b.dueTime) {
+        if (!a.dueTime) return 1
+        if (!b.dueTime) return -1
+        return a.dueTime.localeCompare(b.dueTime)
       }
       return byOrder(a, b)
     }

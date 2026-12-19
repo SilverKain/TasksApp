@@ -3,7 +3,7 @@ import { useTaskContext } from '../../context/TaskContext'
 import { localToday } from '../../utils/dateUtils'
 import Icon from './Icons'
 import TaskRow from './TaskRow'
-import { isOpen, byCreated, parseDay, addDays, dayStr, useTaskDrop } from './viewLogic'
+import { isOpen, byCreated, byTime, parseDay, addDays, dayStr, useTaskDrop } from './viewLogic'
 
 const DAYS_AHEAD = 14
 
@@ -68,7 +68,7 @@ export default function PlansView() {
   const todayDate = parseDay(today)
 
   const dated = activeTasks.filter(t => t.type !== 'note' && t.dueDate)
-  const sortDay = (list) => [...list.filter(isOpen).sort(byCreated), ...list.filter(t => !isOpen(t)).sort(byCreated)]
+  const sortDay = (list) => [...list.filter(isOpen).sort(byTime), ...list.filter(t => !isOpen(t)).sort(byCreated)]
 
   const overdue = dated.filter(t => t.dueDate < today && isOpen(t))
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate))

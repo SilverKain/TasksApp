@@ -92,8 +92,11 @@ export default function TaskRow({ task, showProject = false, showDate = true, ac
         {task.tags?.map(tag => <TagChip key={tag} tag={tag} />)}
         {showDate && !isNote && task.dueDate && (
           <span className={`d-chip ${overdue ? 'd-chip--danger' : task.dueDate === today ? 'd-chip--accent' : ''}`}>
-            {shortDate(task.dueDate)}
+            {shortDate(task.dueDate)}{task.dueTime && `, ${task.dueTime}`}
           </span>
+        )}
+        {!showDate && !isNote && task.dueTime && (
+          <span className="d-chip"><Icon name="clock" size={12} /> {task.dueTime}</span>
         )}
       </span>
 

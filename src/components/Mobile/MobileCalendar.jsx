@@ -3,7 +3,7 @@ import { useTaskContext } from '../../context/TaskContext'
 import { localToday } from '../../utils/dateUtils'
 import Icon from '../Desktop/Icons'
 import TaskRow from '../Desktop/TaskRow'
-import { isOpen, byCreated, addDays, dayStr, parseDay } from '../Desktop/viewLogic'
+import { isOpen, byCreated, byTime, addDays, dayStr, parseDay } from '../Desktop/viewLogic'
 
 const WEEKDAYS = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс']
 
@@ -36,7 +36,7 @@ export default function MobileCalendar() {
 
   const name = month.toLocaleDateString('ru-RU', { month: 'long' })
   const list = byDate[selected] || []
-  const sorted = [...list.filter(isOpen).sort(byCreated), ...list.filter(t => !isOpen(t)).sort(byCreated)]
+  const sorted = [...list.filter(isOpen).sort(byTime), ...list.filter(t => !isOpen(t)).sort(byCreated)]
 
   return (
     <div className="m-cal">

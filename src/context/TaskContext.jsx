@@ -191,6 +191,10 @@ export function TaskProvider({ children }) {
     if ('status' in changes && !('completedAt' in changes)) {
       changes = { ...changes, completedAt: changes.status === 'done' ? new Date().toISOString() : null }
     }
+    // Без даты нет и времени
+    if ('dueDate' in changes && !changes.dueDate && !('dueTime' in changes)) {
+      changes = { ...changes, dueTime: null }
+    }
     setTasks(prev => prev.map(t => (t.id === id ? { ...t, ...changes } : t)))
     if (!uid) return
 

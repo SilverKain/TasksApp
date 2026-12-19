@@ -88,6 +88,9 @@ export function normalizeTask(t) {
     repeat: t.type === 'note' ? null : normalizeRepeat(t.repeat),
     createdAt: toIso(t.createdAt),
     order: toOrder(t.order),
+    // Время срока 'HH:MM' — только вместе с датой
+    dueTime: typeof t.dueTime === 'string' && /^\d{2}:\d{2}$/.test(t.dueTime) && toDueDate(t.dueDate) && t.type !== 'note'
+      ? t.dueTime : null,
   }
 }
 

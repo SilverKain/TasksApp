@@ -14,6 +14,13 @@ const STATUSES = [
   { value: 'in-progress', label: 'В работе' },
   { value: 'done', label: 'Готово' },
 ]
+// Быстрый выбор времени
+const TIME_PRESETS = [
+  { label: 'Утро', time: '09:00' },
+  { label: 'День', time: '12:00' },
+  { label: 'Вечер', time: '18:00' },
+]
+
 // Ставится автоматически пропущенному повтору, вручную не выбирается
 const MISSED = { value: 'missed', label: 'Не выполнено' }
 
@@ -86,6 +93,12 @@ export default function TaskPanel({ task, mobile = false }) {
 
   const isNote = task.type === 'note'
   const set = (changes) => updateTask(task.id, changes)
+
+  // Время без даты не бывает: если даты нет — ставим сегодня
+  const setTime = (dueTime) => {
+    if (dueTime && !task.dueDate) set({ dueTime, dueDate: localToday(), someday: false })
+    else set({ dueTime })
+  }
 
   // Новый повтор (null — выключить). Срок подстраивается под повтор,
   // «Когда-нибудь» с повтором несовместимо
@@ -229,7 +242,32 @@ export default function TaskPanel({ task, mobile = false }) {
                   <button className="d-chip d-chip--btn" onClick={() => set({ dueDate: tomorrow, someday: false })}>Завтра</button>
                 )}
                 {task.dueDate && (
-                  <button className="d-icon-btn d-icon-btn--sm" title="Убрать дату" onClick={() => set({ dueDate: null, repeat: null })}>
+                  <button className="d-icon-btn d-icon-btn--sm" title="Убрать дату" onClick={() => set({ dueDate: null, dueTime: null, repeat: null })}>
+                    <Icon name="x" size={14} />
+                  </button>
+                )}
+              </div>
+
+              <span className="d-props__label"><Icon name="clock" size={16} /> Время</span>
+              <div className="d-props__value">
+                <input
+                  type="time"
+                  className="d-input"
+                  value={task.dueTime || ''}
+                  onChange={e => setTime(e.target.value || null)}
+                />
+                {TIME_PRESETS.map(p => (
+                  <button
+                    key={p.time}
+                    className={`d-chip d-chip--btn ${task.dueTime === p.time ? 'd-chip--accent' : ''}`}
+                    title={p.time}
+                    onClick={() => setTime(p.time)}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+                {task.dueTime && (
+                  <button className="d-icon-btn d-icon-btn--sm" title="Убрать время" onClick={() => setTime(null)}>
                     <Icon name="x" size={14} />
                   </button>
                 )}
@@ -365,7 +403,7 @@ export default function TaskPanel({ task, mobile = false }) {
 
         <div className="d-panel__footer d-muted">
           {task.createdAt && <>Создано {formatDate(task.createdAt)}</>}
-          {!isNote && task.dueDate && <> · Срок: {shortDate(task.dueDate)}</>}
+          {!isNote && task.dueDate && <> · Срок: {shortDate(task.dueDate)}{task.dueTime && `, ${task.dueTime}`}</>}
         </div>
       </div>
     </aside>
